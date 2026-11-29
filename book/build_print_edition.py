@@ -34,6 +34,7 @@ sys.path.insert(0, str(BOOK_DIR))
 
 import build_html as site  # noqa: E402  — build_html 里相对 book/ 导入 manifest
 from print_css import build_css  # noqa: E402
+from print.art import cover_art, part_art  # noqa: E402  — 封面与分部隔页主视觉
 
 DOCS = REPO_ROOT / "docs"
 QUIZ_DIR = DOCS / ".vitepress" / "data" / "quizzes"
@@ -221,6 +222,7 @@ def build(out_path: Path | None = None, sample: int | None = None) -> Path:
         f'<h1 class="book-title"><span class="bt-main">{html_lib.escape(main.strip())}</span>'
         f'<span class="bt-tail">{html_lib.escape(tail.strip())}</span></h1>\n'
         '<div class="cover-rule"><i></i><span class="cover-mark">MCU</span><i></i></div>\n'
+        '<div class="cover-art" aria-hidden="true">' + cover_art() + "</div>\n"
         '<p class="book-sub">原理讲解 · 工程示例 · 实验指南</p>\n'
         '<div class="cover-foot"><span>zhuguang-ZFG</span>'
         '<span>GitHub · STM32</span></div>\n'
@@ -238,11 +240,14 @@ def build(out_path: Path | None = None, sample: int | None = None) -> Path:
         if not in_part:
             continue
         outline.append((1, part["title"], f"part-{part['id']}"))
+        art = part_art(part["id"])
         parts_html = (
             f'<section class="part-page" id="part-{part["id"]}">\n'
             f'<div class="part-kicker">{html_lib.escape(part["id"].upper())}</div>\n'
             f"<h1>{html_lib.escape(part['title'][0:40])}</h1>\n"
-            f'<p class="part-goal">{html_lib.escape(part.get("goal", ""))}</p>\n</section>\n'
+            f'<p class="part-goal">{html_lib.escape(part.get("goal", ""))}</p>\n'
+            + (f'<div class="part-art" aria-hidden="true">{art}</div>\n' if art else "")
+            + "</section>\n"
         )
         sections.append(parts_html)
         toc_rows.append((f"part-{part['id']}", part["title"]))

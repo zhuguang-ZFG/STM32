@@ -118,6 +118,12 @@ body {
 .cover .subtitle { font-size: 1.05em; color: var(--muted); margin: 0 0 1.6em; }
 .cover .meta { font-size: .82em; color: var(--muted); line-height: 1.7; }
 .cover .rule-block { border-top: 1px solid var(--rule); padding-top: 1em; }
+/* 封面主视觉：手绘开发板线稿。固定 mm 宽——不随视口缩放，也不撑宽打印视口。 */
+.cover-art { margin: 4mm auto 0; }
+.cover-art svg { display: block; width: 128mm; height: auto; }
+/* 分部隔页题图：同源矢量小插画，88mm 宽居中 */
+.part-art { margin: 4.5mm auto 0; }
+.part-art svg { display: block; width: 88mm; height: auto; }
 
 /* 目录：整行 flex 链接，页码槽位由 PDF 后处理盖数 */
 .toc-page { break-after: page; }

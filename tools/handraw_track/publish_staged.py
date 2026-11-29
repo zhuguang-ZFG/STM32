@@ -7,8 +7,12 @@ The v0 / v1 / v2 / b3 / learning / onramp modules draw their plates into
 reproducible from a clean checkout:
 
     python publish_staged.py            # rebuild SVGs, render, sync
-    python publish_staged.py --check    # render and report drift, exit 1 on any
+    python publish_staged.py --check    # read-only: report drift, exit 1 on any
 
+`--check` compares the **committed** staged SVGs against the published PNGs;
+it never regenerates. Regeneration rewrites generator outputs in place, so a
+check with a write side effect leaves a dirty tree right next to a passing
+report — the drift it is supposed to detect then hides in the churn.
 Expected targets are derived from the **generator output** (every staged SVG),
 never from what happens to sit in `docs/public/images/`. Listing the existing
 files is how a deleted plate once passed as "no drift": it simply stopped being
@@ -158,10 +162,11 @@ def sync_mirrors() -> list[Path]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true",
-                    help="report drift instead of writing")
+                    help="read-only: report drift instead of writing")
     args = ap.parse_args()
 
-    regenerate()
+    if not args.check:
+        regenerate()
     expected = expected_plates()
     if not expected:
         print(f"no staged plates under {STAGED}", file=sys.stderr)

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/handraw_track"))
@@ -56,6 +57,19 @@ class StagedPublishTests(unittest.TestCase):
         (self.images / "legacy.png").write_bytes(b"x")
         _, _, orphan = P.diff(self.expected, self.images, fake_render)
         self.assertEqual(orphan, ["legacy"])
+
+    def test_check_is_read_only(self):
+        """--check must not regenerate: regeneration rewrites generator
+        outputs in place, so the check's own churn hides the drift it
+        exists to report."""
+        with patch.object(P, "regenerate",
+                          side_effect=AssertionError("regenerated")) as reg, \
+             patch.object(P, "diff", return_value=([], [], [])), \
+             patch.object(P, "mirror_drift", return_value=[]), \
+             patch.object(sys, "argv", ["publish_staged.py", "--check"]):
+            code = P.main()
+        self.assertEqual(code, 0)
+        reg.assert_not_called()
 
     def test_expected_set_comes_from_generators_not_from_published(self):
         """An empty images dir still yields every generated plate."""
