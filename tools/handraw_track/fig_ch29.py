@@ -27,7 +27,7 @@ def five_states():
         f.text(x + cw / 2, y0 + 84, en, size=20, color=MUTED, anchor="middle")
         f.text(x + cw / 2, y0 + 150, pins, size=26, color=INK, anchor="middle",
                weight="bold")
-        f.multi(x + 16, y0 + 200, [note], size=22, color=INK, lh=30)
+        f.multi(x + 16, y0 + 200, [note], size=19, color=INK, lh=30)
     f.multi(90, 530, [
         "三条要点：",
         "1. STBY=L 桥必然关闭 —— 上电安全的地基（GPIO 复位期高阻，靠内部 ~200 kΩ 下拉）",

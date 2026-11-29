@@ -75,12 +75,12 @@ def tuning_ladder():
     ]
     y = 140
     for name, ok, back in steps:
-        f.rect(80, y, 560, 84, color=GREEN_D, fill=WHITE, r=8)
+        f.rect(80, y, 500, 84, color=GREEN_D, fill=WHITE, r=8)
         f.htext(110, y + 52, name, size=24, color=GREEN_D, weight="bold")
-        f.rect(668, y, 180, 84, color=INK, fill=WHITE, r=8)
-        f.multi(684, y + 36, [ok], size=20, color=INK, lh=26)
-        f.rect(872, y, 200, 84, color=RED, fill=WHITE, r=8)
-        f.multi(888, y + 36, ["回退: " + back], size=20, color=RED, lh=26)
+        f.rect(600, y, 190, 84, color=INK, fill=WHITE, r=8)
+        f.multi(616, y + 36, [ok], size=18, color=INK, lh=26)
+        f.rect(810, y, 262, 84, color=RED, fill=WHITE, r=8)
+        f.multi(826, y + 36, ["回退: " + back], size=18, color=RED, lh=26)
         y += 100
     f.multi(90, 760, ["参数只适用于记录的装置 —— 换电机/电源/减速比/采样周期，从第 1 步重做"],
             size=23, color=MUTED, lh=34)
