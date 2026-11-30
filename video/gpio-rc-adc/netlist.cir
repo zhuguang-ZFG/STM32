@@ -1,0 +1,14 @@
+* GPIO -> RC low-pass -> ADC sampling demo
+* Ideal 3.3 V GPIO step; R = 10 kohm; C = 1 uF.
+* ADC input is assumed high impedance and is not a SPICE load.
+* tau = R*C = 10 ms; 15 ms = 1.5 tau; 50 ms = 5 tau.
+Vgpio in 0 PULSE(0 3.3 0 1n 1n 1 2)
+R1 in out 10k
+C1 out 0 1u
+.control
+set wr_vecnames
+set wr_singlescale
+tran 0.05m 50m 0 0.05m uic
+wrdata response.csv v(in) v(out)
+.endc
+.end
