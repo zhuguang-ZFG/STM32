@@ -31,6 +31,7 @@ WORK = ROOT / ".temp" / "gpio-rc-adc"
 DEFAULT_VOICE = "zh-CN-XiaoxiaoNeural"
 SAPI_VOICE = "Microsoft Huihui Desktop"
 LAYOUT_TOL = 2.0
+CHART_MIN_FONT = 11.0
 
 
 def log(tag: str, message: str) -> None:
@@ -261,6 +262,7 @@ LAYOUT_JS = """() => {
     readouts: rect(readouts),
     labels,
     chartPaths: document.querySelectorAll('#chart path').length,
+    chartMinFont: Math.min(...[...document.querySelectorAll('#chart text')].map(el => parseFloat(getComputedStyle(el).fontSize))),
     title: h1.textContent,
     subtitleText: document.querySelector('#subtitle-text').textContent,
     voltage: document.querySelector('#voltage').textContent,
@@ -290,6 +292,8 @@ def assert_layout(snapshot: dict, at: float) -> list[str]:
         problems.append(f"t={at:g}: takeaway bottom {snapshot['takeaway']['b']:.1f} overlaps subtitle top {snapshot['subtitle']['t']:.1f}")
     if snapshot["readouts"]["b"] > snapshot["chartPanel"]["b"] - 4:
         problems.append(f"t={at:g}: readouts bottom {snapshot['readouts']['b']:.1f} exceeds chart panel {snapshot['chartPanel']['b']:.1f}")
+    if snapshot["chartMinFont"] < CHART_MIN_FONT:
+        problems.append(f"t={at:g}: smallest chart label is {snapshot['chartMinFont']:g}px, below {CHART_MIN_FONT:g}px")
     for label in snapshot["labels"]:
         if (label["l"] < panel["l"] - LAYOUT_TOL or label["r"] > panel["r"] + LAYOUT_TOL
                 or label["t"] < panel["t"] - LAYOUT_TOL or label["b"] > panel["b"] + LAYOUT_TOL):

@@ -228,13 +228,13 @@ function svg(tag, attrs = {}, parent = chart) {
 
 for (const v of [0, 1, 2, 3, 3.3]) {
   svg('line', { x1: ML, x2: CW - MR, y1: VY(v), y2: VY(v), stroke: 'rgba(148,163,184,0.16)', 'stroke-width': 1 });
-  svg('text', { x: ML - 8, y: VY(v) + 3.5, fill: '#7f95a9', 'font-size': 9, 'text-anchor': 'end', 'font-family': 'ui-monospace, monospace' }).textContent = v.toFixed(1);
+  svg('text', { x: ML - 8, y: VY(v) + 3.5, fill: '#7f95a9', 'font-size': 11, 'text-anchor': 'end', 'font-family': 'ui-monospace, monospace' }).textContent = v.toFixed(1);
 }
 for (const ms of [0, 10, 20, 30, 40]) {
-  svg('text', { x: TX(ms), y: CH - 10, fill: '#7f95a9', 'font-size': 9, 'text-anchor': 'middle', 'font-family': 'ui-monospace, monospace' }).textContent = `${ms}`;
+  svg('text', { x: TX(ms), y: CH - 10, fill: '#7f95a9', 'font-size': 11, 'text-anchor': 'middle', 'font-family': 'ui-monospace, monospace' }).textContent = `${ms}`;
 }
-svg('text', { x: CW - MR, y: CH - 10, fill: '#7f95a9', 'font-size': 9, 'text-anchor': 'end', 'font-family': 'ui-monospace, monospace' }).textContent = '50 ms';
-svg('text', { x: ML - 8, y: MT - 4, fill: '#5f778c', 'font-size': 9, 'text-anchor': 'end' }).textContent = 'V';
+svg('text', { x: CW - MR, y: CH - 10, fill: '#7f95a9', 'font-size': 11, 'text-anchor': 'end', 'font-family': 'ui-monospace, monospace' }).textContent = '50 ms';
+svg('text', { x: ML - 8, y: MT - 4, fill: '#5f778c', 'font-size': 11, 'text-anchor': 'end' }).textContent = 'V';
 
 const linePath = (values, startMs, endMs) => {
   const step = Math.max(1, Math.floor(SAMPLES.t.length / 420));
@@ -266,7 +266,7 @@ for (const [ms, label, anchor, dx, dy] of [
   svg('line', { x1: TX(ms), x2: TX(ms), y1: VY(0), y2: VY(3.3), stroke: 'rgba(148,163,184,0.35)', 'stroke-width': 1, 'stroke-dasharray': '3 4' });
   const text = svg('text', {
     x: TX(ms) + dx, y: VY(3.3) + 12,
-    fill: '#93a9bd', 'font-size': 9.5, 'text-anchor': anchor, 'font-family': 'ui-monospace, monospace',
+    fill: '#93a9bd', 'font-size': 11, 'text-anchor': anchor, 'font-family': 'ui-monospace, monospace',
   });
   text.textContent = label;
   markers.set(ms, text);
