@@ -66,7 +66,7 @@ platforms: [generic]
 **根域（根书侧）：**
 
 - `docs/`、除 `assets/photos/` 外的原创图形资产与原创正文/版式：**CC BY 4.0**；转载或改编须署名、链接来源并说明修改。
-- `assets/photos/` 中五张第三方实拍保持原许可：两张 Nucleo-64 为 CC0 1.0，两张 Blue Pill（Avandalen、Popolon）为 CC BY-SA 4.0，一张 Blue Pill（Paul Gallagher / tardate）为 MIT；作者、原图页、处理尺寸和 SHA-256 见照片目录 README。
+- `assets/photos/` 中 14 张第三方实拍保持原许可：CC0 1.0 ×4（两张 Nucleo-64、DT830D 万用表、第三方 F407 开发板），CC BY-SA 4.0 ×4（两张 Blue Pill、DS1054Z 示波器、ESP32-S3 模组），CC BY-SA 2.0 ×3（F4-Discovery、8 通道逻辑分析仪、24C02 EEPROM），MIT ×3（Paul Gallagher 的两张 Blue Pill 与 ST-Link/V2 SWD 接线照片）；作者、原图页、处理尺寸和 SHA-256 见照片目录 README。
 - `examples/`、`tools/` 与代码片段：MIT。完整条款以仓库根 `LICENSE` 为准。
 
 **mcu 域（姊妹书侧）：**

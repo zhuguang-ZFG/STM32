@@ -10,7 +10,7 @@
 [![book](https://github.com/zhuguang-ZFG/STM32/actions/workflows/book.yml/badge.svg)](https://github.com/zhuguang-ZFG/STM32/actions/workflows/book.yml)
 [![site](https://img.shields.io/badge/站点图-347_张-22d3ee?style=flat-square)](docs/public/)
 [![illustrations](https://img.shields.io/badge/手绘概念图-80_张-c084fc?style=flat-square)](assets/illustrations/)
-[![boards](https://img.shields.io/badge/板卡与引脚图-10_张-fbbf24?style=flat-square)](assets/boards/)
+[![boards](https://img.shields.io/badge/板卡与接线图-11_张-fbbf24?style=flat-square)](assets/boards/)
 [![photos](https://img.shields.io/badge/第三方实拍-14_张-10b981?style=flat-square)](assets/photos/)
 [![gif](https://img.shields.io/badge/教学_GIF-24_个-f87171?style=flat-square)](assets/gif/)
 [![examples](https://img.shields.io/badge/示例目录-16_个-34d399?style=flat-square)](examples/)
@@ -30,7 +30,7 @@
 > ### 两套图在哪
 >
 > 正文引用的 347 张图都在 `docs/public/`（`anim` 81 · `images` 186 · `figures` 57 · `arch` 23），由 `book/` 打包进 HTML / PDF / EPUB。
-> `assets/` 是合并前的素材库：68 张动画、80 张手绘概念图、48 张 GIF、10 张板卡与引脚图、14 张实拍。正文不读它，它供公众号与讲解片复用。
+> `assets/` 是合并前的素材库：68 张动画、80 张手绘概念图、48 张 GIF、11 张板卡、引脚与接线图、14 张实拍。正文不读它，它供公众号与讲解片复用。
 
 > ### 公众号连载版
 >
@@ -162,7 +162,7 @@ B5 已将两书正文合为《通往单片机之路》：根 `docs/` 是现行�
 
 完整清单与章节对应见 [assets/README.md](assets/README.md) 第五节。
 
-## 实物结构图（自绘矢量图）
+## 实物结构图与接线图（自绘矢量图）
 
 <div align="center">
 <img src="assets/boards/bluepill-stm32f103c8t6.svg" width="880" alt="BluePill 实物结构图">
@@ -178,6 +178,7 @@ B5 已将两书正文合为《通往单片机之路》：根 `docs/` 是现行�
 | [f103zet6-dev.svg](assets/boards/f103zet6-dev.svg) | F103ZET6 大板：FSMC LCD、SD 卡、CAN/RS485/RS232、双 Flash |
 | [pinout-bluepill.svg](assets/boards/pinout-bluepill.svg) | **LQFP48 全 48 脚编号图** + 复用功能对照 + 看引脚图的 5 个要点 |
 | [peripheral-wiring.svg](assets/boards/peripheral-wiring.svg) | 8 个入门外设的接线总览与资源冲突提示 |
+| [stlink-v2-swd-wiring.svg](assets/boards/stlink-v2-swd-wiring.svg) | ST-Link/V2 与目标板 SWD 接线：SWDIO/SWCLK/GND 最小集、VTref、NRST 与 SWO |
 | [pinout-stm32g071rb-lqfp64.svg](assets/boards/pinout-stm32g071rb-lqfp64.svg) | G071RB LQFP64，脚序来自 DS12232 Rev 5 Table 12 |
 | [pinout-stm32l476rg-lqfp64.svg](assets/boards/pinout-stm32l476rg-lqfp64.svg) | L476Rx LQFP64，脚序来自 DS10198 Rev 11 Figure 16 |
 | [pinout-stm32h743zi-lqfp144.svg](assets/boards/pinout-stm32h743zi-lqfp144.svg) | H743xI LQFP144，脚序来自 DS12110 Rev 11 Figure 7 |
@@ -327,7 +328,7 @@ sole development line = **`main`**。原合流规格 `stm32-book/BOOK_CLASSIC_CO
 
 - [x] 47 章知识文档 + 写作规范
 - [x] 68 张 SVG 动画（清单见 [assets/README.md](assets/README.md)，含 G0 启动与 SWD 恢复）
-- [x] 7 张板卡结构图 + 3 张芯片引脚图 + 2 张带许可记录的 CC0 实拍
+- [x] 7 张板卡结构图 + 3 张芯片引脚图 + 1 张 SWD 接线图 + 14 张带许可记录的第三方实拍（CC0 ×4）
 - [x] 24 个零依赖生成的 GIF 动画（`led-blink` 等 24 张 ASCII 光栅图）+ 24 张 `*-zh.gif` 公众号动图 + 素材自检工具
 - [x] 16 个示例目录 + 4 份速查表（含 SPL/CMake、UART DMA、4 KiB DMA 内存搬运、bxCAN 与 USB CDC/HID）
 - [x] 第 00–28 章讲解视频 + `chs0`/`chs1` 两集续集（`assets/video/`，约 2–4 分钟 MP4，中文配音 + SRT，脚本可复现，不是实拍）

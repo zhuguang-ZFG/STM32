@@ -409,7 +409,8 @@ def app_e_license():
     f = Fig("app-e-license", "许可边界 / license boundary")
     rows = [
         ("docs/ · 原创图文", "CC BY 4.0", GREEN_D),
-        ("assets/photos/ 五张第三方实拍", "CC0 ×2 · CC BY-SA 4.0 ×2 · MIT ×1", BLUE_D),
+        ("assets/photos/ 14 张第三方实拍",
+         ["CC0 ×4 · CC BY-SA 4.0 ×4", "CC BY-SA 2.0 ×3 · MIT ×3"], BLUE_D),
         ("examples/ · tools/ · 代码片段", "MIT", AMBER_STROKE),
         ("ST / Arm / 第三方手册与源码", "不转载；只链文档号与必要事实", RED),
     ]
@@ -417,7 +418,10 @@ def app_e_license():
     for a, b, c in rows:
         f.rect(70, y, 1010, 90, color=c, fill=WHITE, sw=3)
         f.htext(100, y + 55, a, size=26, color=c, weight="bold")
-        f.text(620, y + 55, b, size=24, color=INK)
+        if isinstance(b, (list, tuple)):
+            f.multi(620, y + 36, b, size=20, color=INK, lh=26)
+        else:
+            f.text(620, y + 55, b, size=24, color=INK)
         y += 105
     return f
 

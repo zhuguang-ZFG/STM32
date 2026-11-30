@@ -30,7 +30,7 @@ B5 后两书正文已合为《通往单片机之路》：根 `docs/` 与 `book/`
 | `labs/` | 真板证据协议，不是另一套示例 | [labs/README.md](labs/README.md) |
 | `sim/` | Renode 脚本。和 Wokwi 工程分开 | [sim/README.md](sim/README.md) |
 | `cheatsheets/` | 4 份中文速查表（英文译文随 `docs/en/` 下线，未重建） | [cheatsheets/README.md](cheatsheets/README.md) |
-| `assets/` | 合并前的素材库（动画 68、手绘概念图 80、板卡与引脚图 10、实拍 5、GIF 48），供公众号与讲解片复用；**正文不读这里**，站点资产在 `docs/public/` | [assets/README.md](assets/README.md) |
+| `assets/` | 合并前的素材库（动画 68、手绘概念图 80、板卡与接线图 11、实拍 14、GIF 48），供公众号与讲解片复用；**正文不读这里**，站点资产在 `docs/public/` | [assets/README.md](assets/README.md) |
 | `assets/video/` | 正片与 AI 续集。早期成片在 `superseded/` | [assets/video/README.md](assets/video/README.md) |
 | `tools/` | 生成图片、讲解片、公众号稿的脚本 | [tools/README.md](tools/README.md) |
 | `mcu/` | MCU 来源子树：保留 `code/` 固件、任务历史与仓库元信息；旧文档、VitePress 与 `mcu-book/` 已合并退役 | [mcu/README.md](mcu/README.md)、[mcu/AGENTS.md](mcu/AGENTS.md) |

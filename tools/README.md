@@ -2,7 +2,7 @@
 
 本目录里画 SVG 和 GIF 的脚本只用 Python 标准库。
 `gen_narrated.py` 与 `gen_long_lesson.py` 是例外：海报要 Pillow，SVG 栅格化要 Playwright + Chromium，成片还要 edge-tts、ffmpeg，以及能访问微软语音服务的网络。
-`assets/photos/` 的五张第三方实拍（CC0 ×2、CC BY-SA 4.0 ×2、MIT ×1）是带来源、许可和 SHA-256 记录的外部二进制资产，不由这些生成脚本重建。`make assets` 只重画海报，不重跑配音（在线语音不是逐比特稳定的）。
+`assets/photos/` 的 14 张第三方实拍（CC0 ×4、CC BY-SA 4.0 ×4、CC BY-SA 2.0 ×3、MIT ×3）是带来源、许可和 SHA-256 记录的外部二进制资产，不由这些生成脚本重建。`make assets` 只重画海报，不重跑配音（在线语音不是逐比特稳定的）。
 
 ## 快速开始
 
@@ -10,7 +10,7 @@
 python3 tools/gen_animations.py     # SVG 动画（CSS @keyframes / SMIL）
 python3 tools/gen_boards.py         # 板卡实物结构图
 python3 tools/gen_pinouts.py        # G0 / L4 / H7 引脚图
-python3 tools/gen_diagrams.py       # 6 张静态框图
+python3 tools/gen_diagrams.py       # 29 张静态框图
 python3 tools/gen_stack_diagrams.py --render  # stack-diagram HTML + 明暗 PNG（需已审技能与 Chromium）
 python3 tools/gen_gpio_classic.py   # 11 张 GPIO 机制/失败/实验证据 SVG（纯 Python）
 python3 tools/gen_reading_path.py   # 第 46 章阅读分支与源码实验流程 → docs/public/figures/
@@ -59,7 +59,7 @@ python3 tools/gen_gifs.py led-blink
 | `gen_mp_covers.py` | 从 `final-videos/` 的封面裁公众号头图，写到 `wechat-mp/covers/` |
 | `gen_tietu.py` | 公众号竖版贴图，写到 `final-videos/`（该目录不进 git） |
 | `gen_animations.py` | 动画总入口（自动跳过不存在的模块） |
-| `check_assets.py` | 自检：SVG、教学 GIF 回验、CC0 实拍哈希/尺寸、正片 MP4、引脚图手册号、Wokwi/Renode 配置、Markdown 链接 |
+| `check_assets.py` | 自检：SVG、教学 GIF 回验、实拍照片哈希/尺寸、正片 MP4、引脚图手册号、Wokwi/Renode 配置、Markdown 链接 |
 | `audit_book.py` | ??????????PDF ???????????????????????????????? PDF ?? |
 | `ethernet_soak.py` | 共享单调截止点的 TCP echo 长稳探针，以及 close/stall/delay 故障注入对端；协议与 24 h 验收见 `labs/ethernet-24h/` |
 
