@@ -250,6 +250,7 @@ const linePath = (values, startMs, endMs) => {
 };
 
 const gpioPath = svg('path', {
+  id: 'gpio-trace',
   d: `M${TX(0)},${VY(0)} L${TX(0.5)},${VY(0)} L${TX(0.5)},${VY(3.3)} L${TX(50)},${VY(3.3)}`,
   fill: 'none', stroke: 'rgba(56,189,248,0.55)', 'stroke-width': 1.6, 'stroke-dasharray': '4 3',
 });
@@ -448,6 +449,7 @@ function renderAt(tIn) {
   gpioDot.setAttribute('cx', TX(simMs));
   gpioDot.setAttribute('cy', VY(CIRCUIT.vcc));
   gpioDot.setAttribute('opacity', stepOn ? 1 : 0);
+  gpioPath.setAttribute('opacity', stepOn ? 1 : 0);
   markers.get(10).setAttribute('fill', simMs >= 10 ? '#fcd34d' : '#93a9bd');
   markers.get(15).setAttribute('fill', simMs >= 15 ? '#6ee7b7' : '#93a9bd');
   markers.get(50).setAttribute('fill', simMs >= 50 ? '#6ee7b7' : '#93a9bd');

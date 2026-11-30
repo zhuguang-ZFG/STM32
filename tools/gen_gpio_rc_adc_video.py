@@ -267,6 +267,7 @@ LAYOUT_JS = """() => {
     adc: document.querySelector('#adc').textContent,
     adcNote: document.querySelector('#adc-note').textContent,
     adcWarn: document.querySelector('#adc').classList.contains('warn'),
+    gpioOpacity: document.querySelector('#gpio-trace')?.getAttribute('opacity') ?? null,
     timecode: document.querySelector('#timecode').textContent,
   };
 }"""
@@ -355,6 +356,8 @@ def check_page(storyboard: dict, spice: dict) -> None:
                 problems.append(f"t=0.1: ADC should be blank before the GPIO step, got {zero['adc']!r}")
             if zero["title"] != storyboard["cues"][0]["title"]:
                 problems.append("t=0.1: hook title missing")
+            if zero["gpioOpacity"] != "0":
+                problems.append(f"t=0.1: GPIO trace should be hidden before the step, got opacity {zero['gpioOpacity']!r}")
             page.evaluate("t => window.renderAt(t)", 1.8)
             immediate = page.evaluate(LAYOUT_JS)
             if immediate["adc"] != "0":
