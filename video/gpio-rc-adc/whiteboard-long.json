@@ -1,0 +1,75 @@
+{
+  "sceneId": "gpio-rc-adc-whiteboard-90s",
+  "canvas": { "width": 1280, "height": 720 },
+  "storyBasis": "用水龙头、勺子、吸管和杯子类比 GPIO、ADC、电阻与电容，解释时间常数、15 ms 采样和 5τ 稳定。",
+  "sceneDurationMs": 90000,
+  "style": {
+    "paperColor": "#F5EBD7",
+    "inkColor": "#3b3a35",
+    "inkToColorRatio": [2, 1],
+    "colorFill": "contour-wipe",
+    "inkPath": "semantic-svg"
+  },
+  "elements": [
+    {
+      "id": "hook",
+      "sequence": 1,
+      "narrativeRole": "用 GPIO 像水龙头、ADC 像勺子的类比提出立刻采样的问题",
+      "subtitle": "GPIO 一拉高，ADC 是不是就能立刻读数？先别急。这就像水龙头刚开，杯子里的水还没到，立刻拿勺舀，能舀到多少？",
+      "type": "structure",
+      "region": { "x": 56, "y": 176, "width": 224, "height": 356 },
+      "reveal": { "direction": "left_to_right", "startMs": 500, "durationMs": 12000, "maskPaddingPx": 8, "protectedRegions": [] },
+      "handPath": { "start": [80, 210], "end": [80, 500], "easing": "easeInOut", "points": [[80, 210], [168, 210], [168, 264], [250, 264], [250, 226], [80, 380], [80, 500]] },
+      "label": "GPIO = 水龙头",
+      "sublabel": "ADC = 勺子"
+    },
+    {
+      "id": "rc",
+      "sequence": 2,
+      "narrativeRole": "解释电阻像吸管控制电流，电容像杯子储存电荷",
+      "subtitle": "电阻像吸管，越粗，水流量越大；电容像杯子，越大，要装的水越多。两个一联手，就决定了充电速度。",
+      "type": "structure",
+      "region": { "x": 296, "y": 176, "width": 224, "height": 356 },
+      "reveal": { "direction": "left_to_right", "startMs": 18500, "durationMs": 12000, "maskPaddingPx": 8, "protectedRegions": [] },
+      "handPath": { "start": [320, 300], "end": [320, 400], "easing": "easeInOut", "points": [[320, 300], [340, 300], [408, 300], [440, 270], [460, 330], [496, 300], [496, 400], [320, 400]] },
+      "label": "R = 吸管",
+      "sublabel": "C = 杯子"
+    },
+    {
+      "id": "tau",
+      "sequence": 3,
+      "narrativeRole": "给出 τ = R × C = 10 ms，并说明 1τ 只到 63.2%",
+      "subtitle": "把它们相乘，就是时间常数。十千欧乘一微法，正好十毫秒。每过一个 τ，电压只走到剩下的六成三。",
+      "type": "chart",
+      "region": { "x": 536, "y": 176, "width": 224, "height": 356 },
+      "reveal": { "direction": "left_to_right", "startMs": 36500, "durationMs": 12000, "maskPaddingPx": 8, "protectedRegions": [] },
+      "handPath": { "start": [560, 460], "end": [740, 250], "easing": "easeInOut", "points": [[560, 460], [600, 452], [620, 320], [660, 320], [700, 270], [740, 250]] },
+      "label": "τ = 10 ms",
+      "sublabel": "1τ → 63.2%"
+    },
+    {
+      "id": "sample",
+      "sequence": 4,
+      "narrativeRole": "在 15 ms 处采样，得到 2.564 V 和 ADC 码 3181",
+      "subtitle": "十五毫秒，电压两点五六伏，ADC 读三一八一。就像杯子刚到一半，你能读，但不一定读准。",
+      "type": "chart",
+      "region": { "x": 776, "y": 176, "width": 224, "height": 356 },
+      "reveal": { "direction": "left_to_right", "startMs": 54500, "durationMs": 12000, "maskPaddingPx": 8, "protectedRegions": [] },
+      "handPath": { "start": [860, 460], "end": [960, 260], "easing": "easeInOut", "points": [[860, 460], [860, 330], [930, 330], [930, 360], [900, 290], [960, 260]] },
+      "label": "15 ms → 3181",
+      "sublabel": "2.564 V"
+    },
+    {
+      "id": "settle",
+      "sequence": 5,
+      "narrativeRole": "50 ms 约 5τ 时电压接近稳定，读数 4067，比 15 ms 高 886 码",
+      "subtitle": "等到五十毫秒，大约五个 τ，电压三点二七八伏，读数四零六七，比十五毫秒高八百八十六码。记住，模拟采样，等稳定再出手。",
+      "type": "chart",
+      "region": { "x": 1016, "y": 176, "width": 224, "height": 356 },
+      "reveal": { "direction": "left_to_right", "startMs": 72500, "durationMs": 12000, "maskPaddingPx": 8, "protectedRegions": [] },
+      "handPath": { "start": [1040, 330], "end": [1216, 278], "easing": "easeInOut", "points": [[1040, 330], [1080, 300], [1160, 278], [1216, 278], [1130, 415], [1080, 415]] },
+      "label": "5τ → 4067",
+      "sublabel": "高 886 码"
+    }
+  ]
+}

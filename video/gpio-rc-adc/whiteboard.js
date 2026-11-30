@@ -16,6 +16,8 @@
   var FPS = DATA ? DATA.fps : 30;
   var WIDTH = DATA ? DATA.width : 1280;
   var HEIGHT = DATA ? DATA.height : 720;
+  var TIMING = DATA && DATA.timing ? DATA.timing : null;
+  var FX = DATA && DATA.effects ? DATA.effects : { stepOn: 0.8, sampleFail: [1.25, 2.55], sampling: [11.2, 15.8], chargeStart: 3.8 };
   var FULL_SCALE = (1 << CIRCUIT.adc_bits) - 1;
   var CODE_SAMPLE = Math.round(((CIRCUIT.vcc * (1 - Math.exp(-CIRCUIT.sample_ms / CIRCUIT.tau_ms))) / CIRCUIT.vcc) * FULL_SCALE);
   var CODE_SETTLED = Math.round(((CIRCUIT.vcc * (1 - Math.exp(-CIRCUIT.settled_ms / CIRCUIT.tau_ms))) / CIRCUIT.vcc) * FULL_SCALE);
@@ -39,6 +41,9 @@
   var penShape = null;
   var penLength = 0;
   var lastPen = { x: -1, y: -1, visible: false, phase: null, progress: 0 };
+  var penTrail = null;
+  var inkDrops = [];
+  var fxLabels = [];
 
   var dom = {
     title: document.getElementById('title'),
@@ -50,8 +55,16 @@
     adc: document.getElementById('adc'),
     adcNote: document.getElementById('adc-note'),
     timecode: document.getElementById('timecode'),
+    seriesLabel: document.getElementById('series-label'),
+    durationLabel: document.getElementById('duration-label'),
     steps: Array.prototype.slice.call(document.querySelectorAll('.step'))
   };
+  if (dom.seriesLabel) {
+    dom.seriesLabel.textContent = DATA && DATA.series
+      ? DATA.series + (DATA.episode ? ' · ' + DATA.episode : '')
+      : 'GPIO → RC → ADC';
+  }
+  if (dom.durationLabel) dom.durationLabel.textContent = DURATION + ' s · 30 fps · 白板手绘';
 
   // The line art lives in the annotation's pixel coordinates. Ink strokes are
   // drawn continuously with dashoffset; colour strokes are wiped left->right.
@@ -120,12 +133,20 @@
     chargeGuides = [];
     chargeParticles = [];
     traces = [];
-    fxState = { progress: 0, chargeParticles: 0, pulse: null, traces: {} };
+    fxLabels = [];
+    fxState = { progress: 0, chargeParticles: 0, pulse: null, traces: {}, labels: 0 };
 
     activeHighlight = svgEl('rect', {
       x: 0, y: 0, width: 0, height: 0, rx: 18, fill: 'none',
       stroke: '#b8791b', 'stroke-width': 3, 'stroke-dasharray': '10 8', opacity: 0
     }, fxLayer);
+    penTrail = svgEl('path', {
+      fill: 'none', stroke: '#b8791b', 'stroke-width': 7,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0
+    }, fxLayer);
+    for (var drop = 0; drop < 3; drop += 1) {
+      inkDrops.push(svgEl('circle', { r: 2.4 + drop * 0.5, fill: '#b8791b', opacity: 0 }, fxLayer));
+    }
 
     chargeGuides.push(svgEl('path', {
       d: 'M 150 264 L 200 264 L 200 226 L 250 226', fill: 'none', stroke: 'none'
@@ -150,6 +171,24 @@
     }, fxLayer);
 
     elements.forEach(function (el) {
+      if (el.label) {
+        var labelBg = svgEl('rect', {
+          x: el.region.x + 6, y: el.region.y + 8,
+          width: el.region.width - 12, height: 56, rx: 6,
+          fill: '#F5EBD7', opacity: 0
+        }, fxLayer);
+        var labelNode = svgEl('text', {
+          x: el.region.x + 12, y: el.region.y + 34,
+          fill: '#3b3a35', 'font-size': 14, 'font-weight': 700, opacity: 0
+        }, fxLayer);
+        labelNode.textContent = el.label;
+        var subNode = svgEl('text', {
+          x: el.region.x + 12, y: el.region.y + 52,
+          fill: '#6f6a5d', 'font-size': 11, opacity: 0
+        }, fxLayer);
+        subNode.textContent = el.sublabel || '';
+        fxLabels.push({ id: el.id, bg: labelBg, label: labelNode, sub: subNode });
+      }
       if (['tau', 'sample', 'settle'].indexOf(el.id) < 0) return;
       var endMs = el.id === 'tau' ? CIRCUIT.tau_ms : (el.id === 'sample' ? CIRCUIT.sample_ms : CIRCUIT.settled_ms);
       var geo = chartGeometry(el.region, endMs);
@@ -198,13 +237,31 @@
     } else {
       activeHighlight.setAttribute('opacity', '0');
     }
+    if (s.active && lastPen.visible && lastPen.phase === 'ink') {
+      penTrail.setAttribute('d', s.active.guide.getAttribute('d'));
+      penTrail.setAttribute('stroke-dasharray', String(s.active.guideLen));
+      penTrail.setAttribute('stroke-dashoffset', String(s.active.guideLen * (1 - lastPen.progress)));
+      penTrail.setAttribute('opacity', '0.30');
+      inkDrops.forEach(function (drop, index) {
+        var angle = s.t * 9 + index * 2.1;
+        var radius = 9 + 4 * Math.sin(s.t * 5 + index);
+        drop.setAttribute('cx', String(lastPen.x + Math.cos(angle) * radius));
+        drop.setAttribute('cy', String(lastPen.y + Math.sin(angle) * radius));
+        drop.setAttribute('opacity', String(0.55 + 0.25 * Math.sin(s.t * 8 + index)));
+      });
+      fxState.inkDrops = inkDrops.length;
+    } else {
+      penTrail.setAttribute('opacity', '0');
+      inkDrops.forEach(function (drop) { drop.setAttribute('opacity', '0'); });
+      fxState.inkDrops = 0;
+    }
     fxState.activeHighlight = s.active ? Number(activeHighlight.getAttribute('opacity')) : 0;
 
     var visibleParticles = 0;
     chargeParticles.forEach(function (particle) {
       var guide = null;
       var u = 0;
-      if (s.t >= 0.8 && s.t < 3.8 && particle.guide === 0) {
+      if (s.t >= FX.stepOn && s.t < FX.chargeStart && particle.guide === 0) {
         guide = chargeGuides[0];
         u = (s.t * 0.85 + particle.offset) % 1;
       } else if (s.simMs > 0 && s.simMs < CIRCUIT.settled_ms && particle.guide === 1) {
@@ -224,15 +281,15 @@
     fxState.chargeParticles = visibleParticles;
 
     if (s.sampleFail) {
-      var failPhase = ((s.t - 1.25) % 0.65) / 0.65;
+      var failPhase = ((s.t - FX.sampleFail[0]) % 0.65) / 0.65;
       pulseFail.setAttribute('r', String(8 + failPhase * 26));
       pulseFail.setAttribute('opacity', String(1 - failPhase));
     } else {
       pulseFail.setAttribute('opacity', '0');
     }
-    var sampling = s.t >= 11.2 && s.t < 15.8;
+    var sampling = s.t >= FX.sampling[0] && s.t < FX.sampling[1];
     if (sampling) {
-      var samplePhase = ((s.t - 11.2) % 0.9) / 0.9;
+      var samplePhase = ((s.t - FX.sampling[0]) % 0.9) / 0.9;
       pulseSample.setAttribute('r', String(8 + samplePhase * 30));
       pulseSample.setAttribute('opacity', String(1 - samplePhase));
     } else {
@@ -255,19 +312,44 @@
       tr.line.setAttribute('opacity', started ? '0.28' : '0');
       fxState.traces[tr.id] = reveal;
     });
+    var visibleLabels = 0;
+    fxLabels.forEach(function (label) {
+      var item = items.filter(function (it) { return it.el.id === label.id; })[0];
+      var progress = item ? item.inkProgress : 0;
+      var opacity = clamp((progress - 0.35) / 0.35, 0, 1);
+      label.bg.setAttribute('opacity', String(opacity * 0.92));
+      label.label.setAttribute('opacity', String(opacity));
+      label.sub.setAttribute('opacity', String(opacity * 0.9));
+      if (opacity > 0) visibleLabels += 1;
+    });
+    fxState.labels = visibleLabels;
     fxState.progress = s.t / DURATION;
   }
 
   // ---------- electrical timing, identical to scene.js ----------
   function simMsAt(t) {
-    if (t <= 3.8) return 0;
-    if (t < 7.2) return ((t - 3.8) / 3.4) * 5;
-    if (t < 9.6) return 5 + ((t - 7.2) / 2.4) * 5;
-    if (t < 11.2) return 10;
-    if (t < 13.6) return 10 + ((t - 11.2) / 2.4) * 5;
-    if (t < 15.8) return 15;
-    if (t < 18.2) return 15 + ((t - 15.8) / 2.4) * 35;
-    return 50;
+    if (!TIMING || !TIMING.length) {
+      if (t <= 3.8) return 0;
+      if (t < 7.2) return ((t - 3.8) / 3.4) * 5;
+      if (t < 9.6) return 5 + ((t - 7.2) / 2.4) * 5;
+      if (t < 11.2) return 10;
+      if (t < 13.6) return 10 + ((t - 11.2) / 2.4) * 5;
+      if (t < 15.8) return 15;
+      if (t < 18.2) return 15 + ((t - 15.8) / 2.4) * 35;
+      return 50;
+    }
+    var previous = 0;
+    for (var i = 0; i < TIMING.length; i += 1) {
+      var segment = TIMING[i];
+      if (t < segment.until) {
+        if (segment.ms !== undefined) return segment.ms;
+        var span = segment.until - previous || 1;
+        return segment.from + (segment.to - segment.from) * ((t - previous) / span);
+      }
+      previous = segment.until;
+    }
+    var last = TIMING[TIMING.length - 1];
+    return last.ms !== undefined ? last.ms : last.to;
   }
   function voltageAt(ms) {
     var t = SAMPLES.t;
@@ -381,8 +463,8 @@
     var v = voltageAt(simMs);
     var ratio = Math.min(v / CIRCUIT.vcc, 1);
     var cue = cueAt(t);
-    var stepOn = t >= 0.8;
-    var sampleFail = t >= 1.25 && t < 2.55;
+    var stepOn = t >= FX.stepOn;
+    var sampleFail = t >= FX.sampleFail[0] && t < FX.sampleFail[1];
     var active = null;
     var total = 0;
     var gazeStart = 0;
@@ -518,7 +600,8 @@
   window.videoReady = false;
 
 
-  fetch('whiteboard.json').then(function (r) {
+  var annotationName = new URLSearchParams(location.search).get('annotation') || 'whiteboard.json';
+  fetch(annotationName).then(function (r) {
     if (!r.ok) throw new Error('whiteboard.json HTTP ' + r.status);
     return r.json();
   }).then(function (annotation) {

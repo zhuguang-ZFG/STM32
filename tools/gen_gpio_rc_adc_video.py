@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import threading
+import wave
 from functools import partial
 from pathlib import Path
 
@@ -70,11 +71,15 @@ def run(cmd: list[str], cwd: Path | None = None, quiet: bool = True) -> subproce
 # ---------------------------------------------------------------- storyboard / ngspice
 
 
-def load_storyboard() -> dict:
-    path = SRC / "storyboard.json"
+def _norm_text(value: str) -> str:
+    return "".join(value.split())
+
+
+def load_storyboard(path: Path | None = None, expected_duration: float = 20.0) -> dict:
+    path = path or SRC / "storyboard.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    if abs(data["duration"] - 20.0) > 1e-9 or data["fps"] != 30:
-        fail(f"storyboard must be 20 s at 30 fps, got {data['duration']} s / {data['fps']} fps")
+    if abs(data["duration"] - expected_duration) > 1e-9 or data["fps"] != 30:
+        fail(f"storyboard must be {expected_duration:g} s at 30 fps, got {data['duration']} s / {data['fps']} fps")
     if data["width"] != 1280 or data["height"] != 720:
         fail("storyboard must be 1280x720")
     cues = data["cues"]
@@ -89,7 +94,7 @@ def load_storyboard() -> dict:
         for field in ("id", "title", "kicker", "subtitle", "takeaway", "say", "step"):
             if field not in cue:
                 fail(f"cue {cue.get('id')} missing {field}")
-        if cue["subtitle"] != cue["say"]:
+        if _norm_text(cue["subtitle"]) != _norm_text(cue["say"]):
             fail(f"cue {cue['id']} subtitle must transcribe the narration")
     return data
 
@@ -216,6 +221,10 @@ def write_data(storyboard: dict, rows: list[tuple[float, float, float]], spice: 
         "circuit": storyboard["circuit"],
         "cues": storyboard["cues"],
         "samples": samples,
+        "timing": storyboard.get("timing"),
+        "effects": storyboard.get("effects"),
+        "series": storyboard.get("series"),
+        "episode": storyboard.get("episode"),
         "spice": {
             "engine": "ngspice-47",
             "netlist": "video/gpio-rc-adc/netlist.cir",
@@ -478,16 +487,16 @@ def check_page(storyboard: dict, spice: dict, scale: float = 1.0) -> None:
         server.shutdown()
         server.server_close()
 
-def load_whiteboard_annotation(storyboard: dict) -> dict:
-    path = SRC / "whiteboard.json"
+def load_whiteboard_annotation(storyboard: dict, path: Path | None = None, expected_duration_ms: int = 20000) -> dict:
+    path = path or SRC / "whiteboard.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         fail(f"invalid whiteboard annotation: {exc}")
     if data.get("canvas") != {"width": 1280, "height": 720}:
         fail("whiteboard canvas must be 1280x720")
-    if data.get("sceneDurationMs") != 20000:
-        fail("whiteboard sceneDurationMs must be 20000")
+    if data.get("sceneDurationMs") != expected_duration_ms:
+        fail(f"whiteboard sceneDurationMs must be {expected_duration_ms}")
     cues = storyboard["cues"]
     elements = data.get("elements", [])
     if len(elements) != len(cues):
@@ -497,7 +506,7 @@ def load_whiteboard_annotation(storyboard: dict) -> dict:
         cue = cues[index]
         if element.get("id") != cue["id"] or element.get("sequence") != index + 1:
             fail(f"whiteboard element {index} must be sequence {index + 1} with id {cue['id']}")
-        if element.get("subtitle") != cue["subtitle"]:
+        if _norm_text(element.get("subtitle", "")) != _norm_text(cue["say"]):
             fail(f"whiteboard element {cue['id']} subtitle must transcribe the cue")
         region = element.get("region", {})
         values = [region.get(key) for key in ("x", "y", "width", "height")]
@@ -543,11 +552,27 @@ WHITEBOARD_DOM_JS = """() => ({
 })"""
 
 
-def check_whiteboard_page(storyboard: dict, spice: dict, scale: float = 1.0) -> None:
+def check_whiteboard_page(
+    storyboard: dict,
+    spice: dict,
+    scale: float = 1.0,
+    annotation_path: Path | None = None,
+    expected_duration_ms: int = 20000,
+) -> None:
     from PIL import Image
     from playwright.sync_api import sync_playwright
 
-    annotation = load_whiteboard_annotation(storyboard)
+    annotation = load_whiteboard_annotation(storyboard, annotation_path, expected_duration_ms)
+    annotation_name = annotation_path.name if annotation_path else "whiteboard.json"
+    duration = storyboard["duration"]
+    long_mode = duration > 20
+    immediate_t, early_t = (3.6, 6.0) if long_mode else (1.8, 3.9)
+    sample_t, nearly_t, settled_t, final_t = (68.0, 83.0, 86.0, 89.8) if long_mode else (15.0, 18.15, 18.6, 19.8)
+    first = annotation["elements"][0]
+    pen_times = (
+        ((first["reveal"]["startMs"] + first["reveal"]["durationMs"] * 0.25) / 1000, "ink", 0.375),
+        ((first["reveal"]["startMs"] + first["reveal"]["durationMs"] * 0.8) / 1000, "color", 0.4),
+    )
     server, base = serve_root()
     check_dir = WORK / "check-whiteboard"
     shutil.rmtree(check_dir, ignore_errors=True)
@@ -563,7 +588,7 @@ def check_whiteboard_page(storyboard: dict, spice: dict, scale: float = 1.0) -> 
                 page.on("pageerror", lambda exc: problems.append(f"pageerror: {exc}"))
                 page.on("console", lambda msg: problems.append(f"console: {msg.text}") if msg.type == "error" else None)
                 page.add_init_script("window.__CAPTURE__ = true;")
-                page.goto(base + "/video/gpio-rc-adc/whiteboard.html?capture=1", wait_until="load")
+                page.goto(base + f"/video/gpio-rc-adc/whiteboard.html?capture=1&annotation={annotation_name}", wait_until="load")
                 page.wait_for_function("window.videoReady === true", timeout=45000)
                 return context, page
 
@@ -573,10 +598,10 @@ def check_whiteboard_page(storyboard: dict, spice: dict, scale: float = 1.0) -> 
 
             context, page = fresh_page()
             info = page.evaluate("window.videoInfo")
-            if info != {"duration": 20.0, "fps": 30, "width": 1280, "height": 720}:
+            if info != {"duration": duration, "fps": 30, "width": 1280, "height": 720}:
                 problems.append(f"window.videoInfo mismatch: {info}")
-            for cue in storyboard["cues"]:
-                t = cue["start"] + 0.35
+            for cue, element in zip(storyboard["cues"], annotation["elements"]):
+                t = element["reveal"]["startMs"] / 1000 + 0.35
                 debug, dom_state = snapshot(page, t)
                 expected_visible = [
                     element["id"] for element in annotation["elements"]
@@ -598,49 +623,49 @@ def check_whiteboard_page(storyboard: dict, spice: dict, scale: float = 1.0) -> 
                 problems.append(f"t=0.1: paper color is {debug['paperColor']!r}")
             if debug["fx"]["chargeParticles"] != 0 or debug["fx"]["pulse"] is not None or debug["fx"]["activeHighlight"] != 0:
                 problems.append(f"t=0.1: motion effects should be idle, got {debug['fx']}")
-            debug, immediate = snapshot(page, 1.8)
+            debug, immediate = snapshot(page, immediate_t)
             if immediate["adc"] != "0" or "立即采样" not in immediate["adcNote"] or not immediate["adcWarn"]:
-                problems.append(f"t=1.8: immediate-sample failure state missing: {immediate}")
+                problems.append(f"t={immediate_t:g}: immediate-sample failure state missing: {immediate}")
             if debug["penText"] != "小电讲电路" or not debug["pen"]["visible"]:
-                problems.append(f"t=1.8: creator pen branding missing: {debug}")
+                problems.append(f"t={immediate_t:g}: creator pen branding missing: {debug}")
             if debug["fx"]["pulse"] != "fail" or debug["fx"]["chargeParticles"] <= 0 or debug["fx"]["activeHighlight"] <= 0:
-                problems.append(f"t=1.8: failure pulse/charge motion missing, got {debug['fx']}")
-            for t, phase, expected in ((0.925, "ink", 0.375), (2.41, "color", 0.4)):
+                problems.append(f"t={immediate_t:g}: failure pulse/charge motion missing, got {debug['fx']}")
+            for t, phase, expected in pen_times:
                 debug, _ = snapshot(page, t)
                 if debug["pen"]["phase"] != phase or abs(debug["pen"]["progress"] - expected) > 1e-6:
                     problems.append(
                         f"t={t:g}: pen frontier {debug['pen']} does not match linear {phase} progress {expected}"
                     )
-            debug, early = snapshot(page, 3.9)
+            debug, early = snapshot(page, early_t)
             if not early["adc"].isdigit() or int(early["adc"]) <= 0 or "0 码" in early["adcNote"]:
-                problems.append(f"t=3.9: early charge state is inconsistent: {early}")
+                problems.append(f"t={early_t:g}: early charge state is inconsistent: {early}")
             if debug["fx"]["pulse"] is not None or debug["fx"]["chargeParticles"] <= 0:
-                problems.append(f"t=3.9: charge flow state inconsistent, got {debug['fx']}")
-            debug, sample = snapshot(page, 15.0)
+                problems.append(f"t={early_t:g}: charge flow state inconsistent, got {debug['fx']}")
+            debug, sample = snapshot(page, sample_t)
             if sample["adc"] != "3181" or not sample["voltage"].startswith("2.56"):
-                problems.append(f"t=15: sample readout mismatch: {sample}")
+                problems.append(f"t={sample_t:g}: sample readout mismatch: {sample}")
             if debug["fx"]["pulse"] != "sample" or debug["fx"]["traces"].get("tau") != 1 or debug["fx"]["traces"].get("sample") != 1:
-                problems.append(f"t=15: sample pulse/data cursor incomplete, got {debug['fx']}")
+                problems.append(f"t={sample_t:g}: sample pulse/data cursor incomplete, got {debug['fx']}")
             if debug["fx"]["traces"].get("settle") != 0:
-                problems.append(f"t=15: settle trace leaked before its cue, got {debug['fx']['traces']}")
-            _, nearly = snapshot(page, 18.15)
+                problems.append(f"t={sample_t:g}: settle trace leaked before its cue, got {debug['fx']['traces']}")
+            _, nearly = snapshot(page, nearly_t)
             if "886" in nearly["adcNote"]:
-                problems.append(f"t=18.15: settled delta appears before 50 ms: {nearly}")
-            debug, settled = snapshot(page, 18.6)
+                problems.append(f"t={nearly_t:g}: settled delta appears before 50 ms: {nearly}")
+            debug, settled = snapshot(page, settled_t)
             if settled["adc"] != "4067" or "886" not in settled["adcNote"] or settled["adcWarn"]:
-                problems.append(f"t=18.6: settled readout mismatch: {settled}")
+                problems.append(f"t={settled_t:g}: settled readout mismatch: {settled}")
             if debug["fx"]["pulse"] is not None or debug["fx"]["traces"].get("settle") != 1:
-                problems.append(f"t=18.6: settled motion state incomplete, got {debug['fx']}")
-            debug, _ = snapshot(page, 19.8)
+                problems.append(f"t={settled_t:g}: settled motion state incomplete, got {debug['fx']}")
+            debug, _ = snapshot(page, final_t)
             if not debug["finalGaze"] or debug["pen"]["visible"] or len(debug["visibleElements"]) != len(annotation["elements"]):
-                problems.append(f"t=19.8: final gaze invariant failed: {debug}")
-            if abs(debug["fx"]["progress"] - 0.99) > 1e-6 or debug["fx"]["chargeParticles"] != 0:
-                problems.append(f"t=19.8: final progress/particles incorrect, got {debug['fx']}")
+                problems.append(f"t={final_t:g}: final gaze invariant failed: {debug}")
+            if abs(debug["fx"]["progress"] - final_t / duration) > 1e-6 or debug["fx"]["chargeParticles"] != 0:
+                problems.append(f"t={final_t:g}: final progress/particles incorrect, got {debug['fx']}")
             if any(abs(value - 1) > 1e-6 for value in debug["fx"]["traces"].values()):
-                problems.append(f"t=19.8: data traces not complete, got {debug['fx']['traces']}")
+                problems.append(f"t={final_t:g}: data traces not complete, got {debug['fx']['traces']}")
             context.close()
 
-            times = (0.1, 1.8, 3.9, 5.4, 9.4, 15.0, 18.6, 19.8)
+            times = (0.1, immediate_t, early_t, 27.0, 47.0, sample_t, settled_t, final_t) if long_mode else (0.1, immediate_t, early_t, 5.4, 9.4, sample_t, settled_t, final_t)
             capture_context, capture_page = fresh_page()
             hashes = []
             for t in times:
@@ -705,13 +730,13 @@ def sapi_tts(text: str, dest: Path) -> None:
         fail("SAPI produced a suspiciously small clip")
 
 
-async def edge_tts(text: str, dest: Path, voice: str) -> None:
+async def edge_tts(text: str, dest: Path, voice: str, rate: str = "+0%", pitch: str = "+0Hz") -> None:
     import edge_tts
 
     last: Exception | None = None
     for attempt in range(3):
         try:
-            com = edge_tts.Communicate(text, voice, rate=os.environ.get("GPIO_RC_TTS_RATE", "+0%"))
+            com = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
             await com.save(str(dest))
             if dest.stat().st_size < 800:
                 raise RuntimeError("clip too small")
@@ -723,7 +748,9 @@ async def edge_tts(text: str, dest: Path, voice: str) -> None:
 
 
 def synthesize(storyboard: dict, audio_dir: Path) -> dict:
-    voice = os.environ.get("GPIO_RC_TTS_VOICE", DEFAULT_VOICE)
+    voice = os.environ.get("GPIO_RC_TTS_VOICE", storyboard.get("voice", DEFAULT_VOICE))
+    rate = os.environ.get("GPIO_RC_TTS_RATE", storyboard.get("tts_rate", "+0%"))
+    pitch = os.environ.get("GPIO_RC_TTS_PITCH", storyboard.get("tts_pitch", "+0Hz"))
     audio_dir.mkdir(parents=True, exist_ok=True)
     clips = []
     fallback_reason = None
@@ -733,14 +760,14 @@ def synthesize(storyboard: dict, audio_dir: Path) -> dict:
         dest.unlink(missing_ok=True)
         log("tts", f"{cue['id']}: {cue['say']}")
         try:
-            asyncio.run(edge_tts(cue["say"], dest, voice))
+            asyncio.run(edge_tts(cue["say"], dest, voice, rate, pitch))
         except Exception as exc:
             fallback_reason = f"edge-tts {voice} failed: {exc}"
             used_voice = SAPI_VOICE + " (SAPI)"
             log("warn", fallback_reason + f" -> {SAPI_VOICE}")
             sapi_tts(cue["say"], dest)
         clips.append({"cue": cue["id"], "path": dest, "say": cue["say"]})
-    return {"voice": used_voice, "fallback": fallback_reason, "clips": clips}
+    return {"voice": used_voice, "fallback": fallback_reason, "rate": rate, "pitch": pitch, "clips": clips}
 
 
 def probe_duration(path: Path) -> float:
@@ -777,29 +804,77 @@ def fit_and_place(storyboard: dict, narration: dict, audio_dir: Path) -> list[di
     return fitted
 
 
-def mix_audio(duration: float, fitted: list[dict], dest: Path) -> None:
+def make_sfx(kind: str, dest: Path) -> None:
+    sample_rate = 44100
+    durations = {"click": 0.10, "error": 0.32, "pour": 0.70, "whoosh": 0.45, "ding": 0.55, "beep": 0.16, "chime": 0.80, "success": 1.00}
+    duration = durations.get(kind, 0.25)
+    frames = int(sample_rate * duration)
+    seed = 123456789
+    pcm = bytearray()
+    for index in range(frames):
+        t = index / sample_rate
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        noise = seed / 0x7FFFFFFF * 2 - 1
+        if kind == "click":
+            value = math.sin(2 * math.pi * 1400 * t) * math.exp(-t * 55)
+        elif kind == "error":
+            value = (math.sin(2 * math.pi * 180 * t) + 0.45 * math.sin(2 * math.pi * 360 * t)) * math.exp(-t * 11)
+        elif kind == "pour":
+            value = noise * (0.35 + 0.65 * math.sin(math.pi * t / duration)) * 0.45
+        elif kind == "whoosh":
+            value = noise * math.sin(math.pi * t / duration) ** 2 * 0.55
+        elif kind == "ding":
+            value = (math.sin(2 * math.pi * 880 * t) + 0.35 * math.sin(2 * math.pi * 1320 * t)) * math.exp(-t * 6)
+        elif kind == "beep":
+            value = math.sin(2 * math.pi * 660 * t) * math.sin(math.pi * t / duration) ** 2
+        elif kind in ("chime", "success"):
+            value = (math.sin(2 * math.pi * 523.25 * t) + 0.55 * math.sin(2 * math.pi * 783.99 * t) + 0.30 * math.sin(2 * math.pi * 1046.5 * t)) * math.exp(-t * 4)
+        else:
+            value = noise * math.exp(-t * 18)
+        pcm += int(max(-1.0, min(1.0, value * 0.55)) * 32767).to_bytes(2, "little", signed=True)
+    with wave.open(str(dest), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(sample_rate)
+        handle.writeframes(pcm)
+
+
+def mix_audio(duration: float, fitted: list[dict], dest: Path, sfx_events: list[dict] | None = None) -> None:
     cmd = ["ffmpeg", "-y", "-loglevel", "error"]
     for item in fitted:
         cmd += ["-i", str(item["path"])]
+    sfx_dir = dest.parent / "sfx"
+    sfx_dir.mkdir(parents=True, exist_ok=True)
+    sfx_paths = []
+    for index, event in enumerate(sfx_events or []):
+        path = sfx_dir / f"{index:02d}-{event['kind']}.wav"
+        make_sfx(event["kind"], path)
+        sfx_paths.append((event, path))
+        cmd += ["-i", str(path)]
     chains = []
     for index, item in enumerate(fitted):
         delay = int(round(item["start"] * 1000))
         chains.append(f"[{index}:a]aformat=sample_rates=44100:channel_layouts=mono,adelay={delay}:all=1[a{index}]")
-    inputs = "".join(f"[a{index}]" for index in range(len(fitted)))
-    mix = inputs + (
-        f"amix=inputs={len(fitted)}:normalize=0:duration=longest,"
+    labels = [f"[a{index}]" for index in range(len(fitted))]
+    for index, (event, _) in enumerate(sfx_paths):
+        input_index = len(fitted) + index
+        delay = int(round(event["time"] * 1000))
+        chains.append(f"[{input_index}:a]volume=0.22,adelay={delay}:all=1[s{index}]")
+        labels.append(f"[s{index}]")
+    mix = "".join(labels) + (
+        f"amix=inputs={len(labels)}:normalize=0:duration=longest,"
         f"apad=whole_dur={duration},atrim=0:{duration},"
         "loudnorm=I=-16:TP=-1.5:LRA=11[aout]"
     )
     cmd += ["-filter_complex", ";".join(chains + [mix]), "-map", "[aout]", "-ar", "44100", "-ac", "1", str(dest)]
     run(cmd)
-    log("audio", f"mixed {len(fitted)} cues -> {dest.name} ({probe_duration(dest):.2f}s)")
+    log("audio", f"mixed {len(fitted)} cues + {len(sfx_paths)} SFX -> {dest.name} ({probe_duration(dest):.2f}s)")
 
 
 # ---------------------------------------------------------------- frames / encode
 
 
-def render_frames(storyboard: dict, frame_dir: Path, scale: float = 1.0, whiteboard: bool = False) -> int:
+def render_frames(storyboard: dict, frame_dir: Path, scale: float = 1.0, whiteboard: bool = False, annotation_name: str = "whiteboard.json") -> int:
     from playwright.sync_api import sync_playwright
 
     server, base = serve_root()
@@ -815,7 +890,7 @@ def render_frames(storyboard: dict, frame_dir: Path, scale: float = 1.0, whitebo
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
             page.add_init_script("window.__CAPTURE__ = true;")
-            page.goto(base + ("/video/gpio-rc-adc/whiteboard.html?capture=1" if whiteboard else "/video/gpio-rc-adc/index.html?capture=1"), wait_until="load")
+            page.goto(base + (f"/video/gpio-rc-adc/whiteboard.html?capture=1&annotation={annotation_name}" if whiteboard else "/video/gpio-rc-adc/index.html?capture=1"), wait_until="load")
             page.wait_for_function("window.videoReady === true", timeout=45000)
             for index in range(total):
                 page.evaluate("t => window.renderAt(t)", index / storyboard["fps"])
@@ -868,7 +943,7 @@ def write_srt(storyboard: dict, dest: Path) -> None:
 
 def extract_artifacts(storyboard: dict, mp4: Path, report_dir: Path, suffix: str = "") -> tuple[Path, Path]:
     poster = report_dir / f"poster{suffix}.png"
-    run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "13.6", "-i", str(mp4), "-frames:v", "1", str(poster)])
+    run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(storyboard.get("poster_time", 13.6)), "-i", str(mp4), "-frames:v", "1", str(poster)])
     mids = [int(round(cue.get("shot", (cue["start"] + cue["end"]) / 2) * storyboard["fps"])) for cue in storyboard["cues"]]
     selector = "+".join(f"eq(n\\,{frame})" for frame in mids)
     sheet = report_dir / f"contact-sheet{suffix}.jpg"
@@ -1079,15 +1154,28 @@ def main() -> None:
     parser.add_argument("--keep-frames", action="store_true", help="keep .temp/gpio-rc-adc/frames after encoding")
     parser.add_argument("--1080p", dest="publish_1080p", action="store_true", help="render a 1920x1080, 6 Mbps publish master and Bilibili cover")
     parser.add_argument("--whiteboard", action="store_true", help="render the semantic ink-to-color whiteboard mode")
+    parser.add_argument("--long", action="store_true", help="render the 90 s humor cut from storyboard-long.json")
     args = parser.parse_args()
 
-    storyboard = load_storyboard()
+    if args.long and not args.whiteboard:
+        fail("--long currently supports the whiteboard mode only")
+    expected_duration = 90.0 if args.long else 20.0
+    storyboard_path = SRC / ("storyboard-long.json" if args.long else "storyboard.json")
+    annotation_path = SRC / ("whiteboard-long.json" if args.long else "whiteboard.json")
+    expected_duration_ms = int(expected_duration * 1000)
+    storyboard = load_storyboard(storyboard_path, expected_duration)
     rows = run_ngspice()
     spice = validate_spice(storyboard, rows)
     data_path = write_data(storyboard, rows, spice)
     if args.whiteboard:
-        load_whiteboard_annotation(storyboard)
-        check_whiteboard_page(storyboard, spice, CAPTURE_SCALE_1080P if args.publish_1080p else 1.0)
+        load_whiteboard_annotation(storyboard, annotation_path, expected_duration_ms)
+        check_whiteboard_page(
+            storyboard,
+            spice,
+            CAPTURE_SCALE_1080P if args.publish_1080p else 1.0,
+            annotation_path,
+            expected_duration_ms,
+        )
     else:
         check_page(storyboard, spice, CAPTURE_SCALE_1080P if args.publish_1080p else 1.0)
     if args.check:
@@ -1101,27 +1189,33 @@ def main() -> None:
     log("tts", f"voice: {narration['voice']}" + (f" (fallback: {narration['fallback']})" if narration["fallback"] else ""))
     fitted = fit_and_place(storyboard, narration, audio_dir)
     soundtrack = WORK / "narration.wav"
-    mix_audio(storyboard["duration"], fitted, soundtrack)
+    mix_audio(storyboard["duration"], fitted, soundtrack, storyboard.get("sfx"))
 
-    render_frames(storyboard, frame_dir, CAPTURE_SCALE_1080P if args.publish_1080p else 1.0, whiteboard=args.whiteboard)
-    suffix = ("-whiteboard" if args.whiteboard else "") + ("-1080p" if args.publish_1080p else "")
-    stem = f"gpio-rc-adc-20s{suffix}"
+    annotation_name = annotation_path.name if args.whiteboard else "whiteboard.json"
+    render_frames(storyboard, frame_dir, CAPTURE_SCALE_1080P if args.publish_1080p else 1.0, whiteboard=args.whiteboard, annotation_name=annotation_name)
+    length_suffix = "-90s" if args.long else "-20s"
+    suffix = length_suffix + ("-whiteboard" if args.whiteboard else "") + ("-1080p" if args.publish_1080p else "")
+    stem = f"gpio-rc-adc{length_suffix}" + ("-whiteboard" if args.whiteboard else "") + ("-1080p" if args.publish_1080p else "")
     mp4 = OUT / f"{stem}.mp4"
     encode(storyboard, frame_dir, soundtrack, mp4, publish=args.publish_1080p)
     srt = OUT / f"{stem}.srt"
     write_srt(storyboard, srt)
     poster, sheet = extract_artifacts(storyboard, mp4, OUT, suffix)
-    cover = extract_whiteboard_cover(poster, OUT / "bilibili-cover-whiteboard.png") if args.whiteboard else extract_cover(poster, OUT / "bilibili-cover.png")
+    cover = (
+        extract_whiteboard_cover(poster, OUT / f"bilibili-cover-whiteboard{'-90s' if args.long else ''}.png")
+        if args.whiteboard
+        else extract_cover(poster, OUT / "bilibili-cover.png")
+    )
     media = probe_media(mp4)
     loudness = measure_loudness(mp4)
     expected_frames = int(round(storyboard["duration"] * storyboard["fps"]))
     expected_resolution = (PUBLISH_WIDTH, PUBLISH_HEIGHT) if args.publish_1080p else (1280, 720)
     resolution_check = "resolution_1920x1080" if args.publish_1080p else "resolution_1280x720"
     checks = {
-        "duration_20s": abs(media["duration_s"] - storyboard["duration"]) <= 0.05,
+        f"duration_{int(storyboard['duration'])}s": abs(media["duration_s"] - storyboard["duration"]) <= 0.05,
         resolution_check: (media["width"], media["height"]) == expected_resolution,
         "fps_30": media["fps"] in ("30/1", "30"),
-        "frames_600": media["frames"] == expected_frames,
+        f"frames_{expected_frames}": media["frames"] == expected_frames,
         "h264_aac": media["video_codec"] == "h264" and media["audio_codec"] == "aac",
         "loudness_-18..-13_lufs": -18.0 <= loudness["integrated_lufs"] <= -13.0,
         "true_peak_below_0": loudness["true_peak_dbfs"] < 0.0,
@@ -1133,9 +1227,11 @@ def main() -> None:
 
     report = {
         "video": mp4.name,
-        "storyboard": "video/gpio-rc-adc/storyboard.json",
+        "storyboard": str(storyboard_path.relative_to(ROOT)).replace("\\", "/"),
         "netlist": "video/gpio-rc-adc/netlist.cir",
         "data": "video/gpio-rc-adc/data.js",
+        "series": storyboard.get("series"),
+        "episode": storyboard.get("episode"),
         "capture": {
             "mode": "whiteboard" if args.whiteboard else "threejs",
             "design_width": 1280,
@@ -1159,12 +1255,15 @@ def main() -> None:
         "narration": {
             "voice": narration["voice"],
             "fallback": narration["fallback"],
+            "rate": narration["rate"],
+            "pitch": narration["pitch"],
             "clips": [
                 {"cue": item["cue"], "start_s": round(item["start"], 3),
                  "duration_s": round(item["duration"], 3), "atempo": round(item["tempo"], 4)}
                 for item in fitted
             ],
         },
+        "sfx": storyboard.get("sfx", []),
         "subtitles": len(storyboard["cues"]),
         "checks": checks,
         "generated_by": "tools/gen_gpio_rc_adc_video.py",
