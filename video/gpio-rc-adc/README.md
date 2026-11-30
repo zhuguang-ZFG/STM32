@@ -23,12 +23,14 @@
 | `ffmpeg` / `ffprobe` | 合帧、混音、H.264/AAC、成片核验 |
 | `edge-tts`（可选） | 在线中文配音；失败时使用本机 SAPI 中文语音并在报告中声明 |
 
+> **发布注意**：`edge-tts` 走 Edge 在线朗读接口，Microsoft 未明确确认其公开/商用授权；对外发布（尤其商业用途）前请确认授权，或改用自录配音 / Azure AI Speech。AI 合成配音按 B 站规则需主动标注“AI配音/AI合成”。
+
 ```bash
 npm install
 python tools/gen_gpio_rc_adc_video.py --check
 ```
 
-`--check` 只跑 ngspice、校验 τ/采样点、检查页面排版、6 个 1280×720 关键帧及同一时刻重渲染一致性，输出到 `.temp/gpio-rc-adc/check/`，不生成成片。
+`--check` 只跑 ngspice、校验 τ/采样点、检查页面排版、7 个 1280×720 关键帧及同一时刻重渲染一致性，输出到 `.temp/gpio-rc-adc/check/`，不生成成片。
 
 ## 成片
 

@@ -268,11 +268,13 @@ LAYOUT_JS = """() => {
     title: h1.textContent,
     subtitleText: document.querySelector('#subtitle-text').textContent,
     voltage: document.querySelector('#voltage').textContent,
+    voltageNote: document.querySelector('#voltage-note').textContent,
     adc: document.querySelector('#adc').textContent,
     adcNote: document.querySelector('#adc-note').textContent,
     adcWarn: document.querySelector('#adc').classList.contains('warn'),
     gpioOpacity: document.querySelector('#gpio-trace')?.getAttribute('opacity') ?? null,
     timecode: document.querySelector('#timecode').textContent,
+    timecodeDisplay: getComputedStyle(document.querySelector('#timecode')).display,
   };
 }"""
 
@@ -296,6 +298,8 @@ def assert_layout(snapshot: dict, at: float) -> list[str]:
         problems.append(f"t={at:g}: readouts bottom {snapshot['readouts']['b']:.1f} exceeds chart panel {snapshot['chartPanel']['b']:.1f}")
     if snapshot["chartMinFont"] < CHART_MIN_FONT:
         problems.append(f"t={at:g}: smallest chart label is {snapshot['chartMinFont']:g}px, below {CHART_MIN_FONT:g}px")
+    if snapshot.get("timecodeDisplay") != "none":
+        problems.append(f"t={at:g}: preview timecode is visible in capture (display={snapshot.get('timecodeDisplay')!r})")
     for label in snapshot["labels"]:
         if (label["l"] < panel["l"] - LAYOUT_TOL or label["r"] > panel["r"] + LAYOUT_TOL
                 or label["t"] < panel["t"] - LAYOUT_TOL or label["b"] > panel["b"] + LAYOUT_TOL):
@@ -374,6 +378,14 @@ def check_page(storyboard: dict, spice: dict) -> None:
                 problems.append(f"t=1.8: failure note missing, got {immediate['adcNote']!r}")
             if not immediate["adcWarn"]:
                 problems.append("t=1.8: ADC readout is not marked as a failed sample")
+            page.evaluate("t => window.renderAt(t)", 3.9)
+            early = page.evaluate(LAYOUT_JS)
+            if not early["adc"].isdigit() or int(early["adc"]) <= 0:
+                problems.append(f"t=3.9: ADC should have started rising, got {early['adc']!r}")
+            if "0 码" in early["adcNote"]:
+                problems.append(f"t=3.9: ADC {early['adc']} but note still claims 0 码: {early['adcNote']!r}")
+            if early["voltage"] != "0.000 V" and "仍为 0" in early["voltageNote"]:
+                problems.append(f"t=3.9: voltage {early['voltage']} but note still claims 0 V: {early['voltageNote']!r}")
             page.evaluate("t => window.renderAt(t)", 18.15)
             nearly = page.evaluate(LAYOUT_JS)
             if "886" in nearly["adcNote"]:
@@ -389,7 +401,7 @@ def check_page(storyboard: dict, spice: dict) -> None:
             if settled["adcWarn"]:
                 problems.append("t=18.6: settled ADC readout should not be a warning")
 
-            times = (0.1, 1.8, 5.4, 9.4, 15.0, 18.6)
+            times = (0.1, 1.8, 3.9, 5.4, 9.4, 15.0, 18.6)
 
             def fresh_page():
                 context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
