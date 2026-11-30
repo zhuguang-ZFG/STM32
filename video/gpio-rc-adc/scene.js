@@ -103,11 +103,16 @@ for (let i = 0; i < 4; i += 1) {
   const z = -1.05 + i * 0.7;
   box(0.34, 0.16, 0.5, -4.6, 0.32, z, std(0xb8c7d9, { metalness: 0.8, roughness: 0.25 }));
 }
-// PA0 pad and step pulse
+// PB0 drives the RC node; PA0/ADC_IN0 is the high-Z sense pin (see README).
 pad(-4.25, 0, 0xe2e8f0, 0.14);
-const pa0 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), glow(CYAN, 0.4));
-pa0.position.set(-4.25, 0.24, 0);
-scene.add(pa0);
+const pb0 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), glow(CYAN, 0.4));
+pb0.position.set(-4.25, 0.24, 0);
+scene.add(pb0);
+const pb0Ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.04, 10, 40), glow(CYAN, 1.6));
+pb0Ring.rotation.x = -Math.PI / 2;
+pb0Ring.position.set(-4.25, 0.26, 0);
+pb0Ring.visible = false;
+scene.add(pb0Ring);
 
 // ---------- Resistor ----------
 const resistor = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 1.9, 24), std(0xb98a52, { roughness: 0.55 }));
@@ -174,7 +179,7 @@ for (let i = 0; i < 12; i += 1) {
 // ---------- HTML labels ----------
 const labelDefs = [
   ['label-mcu', new THREE.Vector3(-6.6, 1.55, 0), [0, 0]],
-  ['label-pa0', new THREE.Vector3(-4.25, 0.75, 0), [-52, 26]],
+  ['label-pb0', new THREE.Vector3(-4.25, 0.75, 0), [-52, 26]],
   ['label-r', new THREE.Vector3(-2.05, 0.95, 0), [32, -16]],
   ['label-c', new THREE.Vector3(0.8, 1.65, 2.6), [0, 0]],
   ['label-adc', new THREE.Vector3(5.85, 1.55, 0), [0, 0]],
@@ -260,6 +265,7 @@ for (const [ms, label, anchor, dx, dy] of [
 }
 const playLine = svg('line', { y1: VY(0), y2: VY(3.3), stroke: 'rgba(238,248,255,0.55)', 'stroke-width': 1 });
 const playDot = svg('circle', { r: 4, fill: '#fbbf24', stroke: '#07111f', 'stroke-width': 1.5 });
+const gpioDot = svg('circle', { r: 3, fill: '#38bdf8', stroke: '#07111f', 'stroke-width': 1.2 });
 const sampleDot = svg('circle', { cx: TX(15), cy: VY(CIRCUIT.vcc * (1 - Math.exp(-1.5))), r: 3.2, fill: '#34d399' });
 
 // ---------- time -> electrical time ----------
@@ -320,19 +326,30 @@ function renderAt(tIn) {
   const ratio = Math.min(v / CIRCUIT.vcc, 1);
   const stepOn = t >= 0.8;
 
-  // GPIO / node glow
-  pa0.material.emissiveIntensity = stepOn ? 1.9 : 0.15;
-  pa0.scale.setScalar(stepOn ? 1.12 : 0.78);
-  const pulse = stepOn ? Math.max(0, 1 - (t - 0.8) / 1.1) : 0;
-  nodeRing.scale.setScalar(1 + pulse * 1.6);
-  nodeRing.material.emissiveIntensity = 0.35 + ratio * 1.4;
-  node.material.emissiveIntensity = 0.4 + ratio * 1.2;
-  resistor.material.emissive = new THREE.Color(AMBER);
+  // GPIO step stays at PB0; the RC node only lights up once charge moves.
+  pb0.material.emissiveIntensity = stepOn ? 1.9 : 0.15;
+  pb0.scale.setScalar(stepOn ? 1.12 : 0.78);
+  const stepK = stepOn ? Math.min(1, Math.max(0, (t - 0.8) / 1.1)) : 0;
+  pb0Ring.visible = stepOn && stepK < 1;
+  if (pb0Ring.visible) {
+    pb0Ring.scale.setScalar(0.6 + stepK * 2.4);
+    pb0Ring.material.emissiveIntensity = 2.4 * (1 - stepK);
+  }
+  const charging = simMs > 0.2;
+  nodeRing.visible = charging;
+  if (charging) {
+    const chargePhase = (simMs % 2.5) / 2.5;
+    nodeRing.scale.setScalar(1 + chargePhase * 0.65);
+    nodeRing.material.emissiveIntensity = 0.35 + ratio * 1.4;
+  }
+  node.material.emissiveIntensity = charging ? 0.4 + ratio * 1.2 : 0.15;
+  resistor.material.emissive.setHex(AMBER);
   resistor.material.emissiveIntensity = stepOn ? 0.12 + ratio * 0.12 : 0;
 
-  // capacitor fill level
+  // capacitor fill level; no fill before the node actually charges
+  fill.visible = charging;
   fill.scale.y = Math.max(0.02, ratio);
-  fill.material.emissiveIntensity = 0.25 + ratio * 1.4;
+  fill.material.emissiveIntensity = charging ? 0.25 + ratio * 1.4 : 0;
 
   // charge particles
   const moving = simMs > 0.05;
@@ -375,14 +392,18 @@ function renderAt(tIn) {
   dom.voltageNote.textContent = !stepOn
     ? '等待 GPIO 拉高'
     : simMs < 0.2
-      ? '刚拉高，节点仍为 0 V'
+      ? 'PB0 已拉高，节点仍为 0 V'
       : simMs < 9.9
         ? `已充电 ${(ratio * 100).toFixed(1)}%`
         : simMs < 10.1
           ? `1τ · ${(ratio * 100).toFixed(1)}%`
-          : simMs < 49
+          : simMs < 14.9
             ? `约 ${(simMs / CIRCUIT.tau_ms).toFixed(2)}τ · 继续充电`
-            : `≈ 5τ · ${(ratio * 100).toFixed(1)}%`;
+            : simMs < 15.1
+              ? '15 ms 采样点 · 保持读数'
+              : simMs < 49
+                ? `约 ${(simMs / CIRCUIT.tau_ms).toFixed(2)}τ · 继续充电`
+                : `≈ 5τ · ${(ratio * 100).toFixed(1)}% 稳定`;
   dom.adcNote.textContent = stepOn ? '采样值 = V / 3.3 × 4095' : 'Vref = 3.3 V';
   dom.timecode.textContent = `${fmtTime(t)} / ${fmtTime(DURATION)}`;
 
@@ -392,6 +413,9 @@ function renderAt(tIn) {
   playLine.setAttribute('x2', TX(simMs));
   playDot.setAttribute('cx', TX(simMs));
   playDot.setAttribute('cy', VY(v));
+  gpioDot.setAttribute('cx', TX(simMs));
+  gpioDot.setAttribute('cy', VY(CIRCUIT.vcc));
+  gpioDot.setAttribute('opacity', stepOn ? 1 : 0);
   markers.get(10).setAttribute('fill', simMs >= 10 ? '#fcd34d' : '#93a9bd');
   markers.get(15).setAttribute('fill', simMs >= 15 ? '#6ee7b7' : '#93a9bd');
   markers.get(50).setAttribute('fill', simMs >= 50 ? '#6ee7b7' : '#93a9bd');
