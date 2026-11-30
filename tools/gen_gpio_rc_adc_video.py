@@ -601,6 +601,12 @@ def check_whiteboard_page(storyboard: dict, spice: dict, scale: float = 1.0) -> 
                 problems.append(f"t=1.8: immediate-sample failure state missing: {immediate}")
             if debug["penText"] != "小电讲电路" or not debug["pen"]["visible"]:
                 problems.append(f"t=1.8: creator pen branding missing: {debug}")
+            for t, phase, expected in ((0.925, "ink", 0.375), (2.41, "color", 0.4)):
+                debug, _ = snapshot(page, t)
+                if debug["pen"]["phase"] != phase or abs(debug["pen"]["progress"] - expected) > 1e-6:
+                    problems.append(
+                        f"t={t:g}: pen frontier {debug['pen']} does not match linear {phase} progress {expected}"
+                    )
             _, early = snapshot(page, 3.9)
             if not early["adc"].isdigit() or int(early["adc"]) <= 0 or "0 码" in early["adcNote"]:
                 problems.append(f"t=3.9: early charge state is inconsistent: {early}")

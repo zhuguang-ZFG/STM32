@@ -29,7 +29,7 @@
   var layer = document.getElementById('art-layer');
   var penShape = null;
   var penLength = 0;
-  var lastPen = { x: -1, y: -1, visible: false };
+  var lastPen = { x: -1, y: -1, visible: false, phase: null, progress: 0 };
 
   var dom = {
     title: document.getElementById('title'),
@@ -132,9 +132,6 @@
   function fmtTime(s) {
     var total = Math.max(0, Math.floor(s));
     return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
-  }
-  function easeInOut(u) {
-    return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
   }
 
   // ---------- annotation -> persistent SVG groups ----------
@@ -265,20 +262,21 @@
     if (s.active && s.active.guide && s.active.guideLen) {
       var pt;
       if (s.active.inkProgress < 1) {
-        var u = easeInOut(s.active.inkProgress);
+        var u = s.active.inkProgress;
         pt = s.active.guide.getPointAtLength(u * s.active.guideLen);
+        lastPen = { x: pt.x, y: pt.y, visible: true, phase: 'ink', progress: u };
       } else {
-        var wipe = easeInOut(s.active.colorProgress);
+        var wipe = s.active.colorProgress;
         pt = {
           x: s.active.region.x + s.active.region.width * wipe,
           y: s.active.region.y + s.active.region.height * 0.72
         };
+        lastPen = { x: pt.x, y: pt.y, visible: true, phase: 'color', progress: wipe };
       }
-      lastPen = { x: pt.x, y: pt.y, visible: true };
       penNode.setAttribute('transform', 'translate(' + pt.x + ' ' + pt.y + ')');
       penNode.setAttribute('visibility', 'visible');
     } else {
-      lastPen.visible = false;
+      lastPen = { x: -1, y: -1, visible: false, phase: null, progress: 0 };
       penNode.setAttribute('visibility', 'hidden');
     }
 
@@ -344,7 +342,7 @@
       visibleElements: visible,
       activeElement: s.active ? s.active.el.id : null,
       progress: s.overall,
-      pen: { x: lastPen.x, y: lastPen.y, visible: lastPen.visible },
+      pen: { x: lastPen.x, y: lastPen.y, visible: lastPen.visible, phase: lastPen.phase, progress: lastPen.progress },
       penText: (document.querySelector('#pen text') || {}).textContent || '',
       futureLeaks: leaks,
       finalGaze: s.finalGaze
