@@ -15,8 +15,15 @@ const CAPTURE = new URLSearchParams(location.search).has('capture');
 const CYAN = 0x38bdf8;
 const AMBER = 0xfbbf24;
 const GREEN = 0x34d399;
+const RED = 0xfb7185;
 const PLATE = 0x0b2033;
 const COPPER = 0xc27a3a;
+
+const FULL_SCALE = (1 << CIRCUIT.adc_bits) - 1;
+const SAMPLE_V = CIRCUIT.vcc * (1 - Math.exp(-CIRCUIT.sample_ms / CIRCUIT.tau_ms));
+const SETTLED_V = CIRCUIT.vcc * (1 - Math.exp(-CIRCUIT.settled_ms / CIRCUIT.tau_ms));
+const CODE_SAMPLE = Math.round((SAMPLE_V / CIRCUIT.vcc) * FULL_SCALE);
+const CODE_SETTLED = Math.round((SETTLED_V / CIRCUIT.vcc) * FULL_SCALE);
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -266,7 +273,7 @@ for (const [ms, label, anchor, dx, dy] of [
 const playLine = svg('line', { y1: VY(0), y2: VY(3.3), stroke: 'rgba(238,248,255,0.55)', 'stroke-width': 1 });
 const playDot = svg('circle', { r: 4, fill: '#fbbf24', stroke: '#07111f', 'stroke-width': 1.5 });
 const gpioDot = svg('circle', { r: 3, fill: '#38bdf8', stroke: '#07111f', 'stroke-width': 1.2 });
-const sampleDot = svg('circle', { cx: TX(15), cy: VY(CIRCUIT.vcc * (1 - Math.exp(-1.5))), r: 3.2, fill: '#34d399' });
+const sampleDot = svg('circle', { cx: TX(15), cy: VY(SAMPLE_V), r: 3.2, fill: '#34d399' });
 
 // ---------- time -> electrical time ----------
 function simMsAt(t) {
@@ -364,17 +371,30 @@ function renderAt(tIn) {
     p.scale.setScalar(0.75 + 0.5 * (1 - u));
   }
 
-  // ADC sampling pulse during the sample cue
+  // Two ADC beats: an immediate sample in the hook (red, still 0 V),
+  // then the real 15 ms sample pulse (green).
   const local = Math.max(0, t - 11.6);
+  const sampleFail = t >= 1.25 && t < 2.55;
   const sampling = t >= 11.2 && t < 15.8;
-  adcRing.visible = sampling;
-  if (sampling) {
+  adcRing.visible = sampleFail || sampling;
+  if (sampleFail) {
+    const k = ((t - 1.25) % 0.65) / 0.65;
+    adcRing.scale.setScalar(0.7 + k * 1.5);
+    adcRing.material.emissive.setHex(RED);
+    adcRing.material.emissiveIntensity = 2.2 * (1 - k);
+    adcScreen.material.emissive.setHex(RED);
+    adcScreen.material.emissiveIntensity = 0.55 + 0.3 * Math.sin((t - 1.25) * 14);
+  } else if (sampling) {
     const k = (local % 0.9) / 0.9;
     adcRing.scale.setScalar(0.7 + k * 1.5);
+    adcRing.material.emissive.setHex(GREEN);
     adcRing.material.emissiveIntensity = 2.2 * (1 - k);
+    adcScreen.material.emissive.setHex(GREEN);
+    adcScreen.material.emissiveIntensity = 0.55 + 0.3 * Math.sin(local * 8);
+  } else {
+    adcScreen.material.emissive.setHex(GREEN);
+    adcScreen.material.emissiveIntensity = 0.05;
   }
-  adcScreen.material.emissive = new THREE.Color(GREEN);
-  adcScreen.material.emissiveIntensity = sampling ? 0.55 + 0.3 * Math.sin(local * 8) : 0.05;
 
   // headline / subtitle / takeaway
   const cue = cueAt(t);
@@ -387,8 +407,10 @@ function renderAt(tIn) {
 
   // readouts
   dom.voltage.textContent = `${v.toFixed(3)} V`;
-  const code = Math.round((v / CIRCUIT.vcc) * 4095);
+  const code = Math.round((v / CIRCUIT.vcc) * FULL_SCALE);
   dom.adc.textContent = stepOn ? String(code) : '—';
+  dom.adc.classList.toggle('warn', sampleFail);
+  dom.adcNote.classList.toggle('warn', sampleFail);
   dom.voltageNote.textContent = !stepOn
     ? '等待 GPIO 拉高'
     : simMs < 0.2
@@ -404,7 +426,17 @@ function renderAt(tIn) {
               : simMs < 49
                 ? `约 ${(simMs / CIRCUIT.tau_ms).toFixed(2)}τ · 继续充电`
                 : `≈ 5τ · ${(ratio * 100).toFixed(1)}% 稳定`;
-  dom.adcNote.textContent = stepOn ? '采样值 = V / 3.3 × 4095' : 'Vref = 3.3 V';
+  if (!stepOn) {
+    dom.adcNote.textContent = 'Vref = 3.3 V';
+  } else if (sampleFail) {
+    dom.adcNote.textContent = '立即采样：0 码（节点未充电）';
+  } else if (simMs >= 49) {
+    dom.adcNote.textContent = `比 15 ms 采样高 ${CODE_SETTLED - CODE_SAMPLE} 码`;
+  } else if (simMs < 0.2) {
+    dom.adcNote.textContent = '立即采样仍为 0 码';
+  } else {
+    dom.adcNote.textContent = `采样值 = V / ${CIRCUIT.vcc} × ${FULL_SCALE}`;
+  }
   dom.timecode.textContent = `${fmtTime(t)} / ${fmtTime(DURATION)}`;
 
   // chart

@@ -265,6 +265,8 @@ LAYOUT_JS = """() => {
     subtitleText: document.querySelector('#subtitle-text').textContent,
     voltage: document.querySelector('#voltage').textContent,
     adc: document.querySelector('#adc').textContent,
+    adcNote: document.querySelector('#adc-note').textContent,
+    adcWarn: document.querySelector('#adc').classList.contains('warn'),
     timecode: document.querySelector('#timecode').textContent,
   };
 }"""
@@ -353,8 +355,24 @@ def check_page(storyboard: dict, spice: dict) -> None:
                 problems.append(f"t=0.1: ADC should be blank before the GPIO step, got {zero['adc']!r}")
             if zero["title"] != storyboard["cues"][0]["title"]:
                 problems.append("t=0.1: hook title missing")
+            page.evaluate("t => window.renderAt(t)", 1.8)
+            immediate = page.evaluate(LAYOUT_JS)
+            if immediate["adc"] != "0":
+                problems.append(f"t=1.8: immediate sample should read 0, got {immediate['adc']!r}")
+            if "立即采样" not in immediate["adcNote"]:
+                problems.append(f"t=1.8: failure note missing, got {immediate['adcNote']!r}")
+            if not immediate["adcWarn"]:
+                problems.append("t=1.8: ADC readout is not marked as a failed sample")
+            page.evaluate("t => window.renderAt(t)", 18.6)
+            settled = page.evaluate(LAYOUT_JS)
+            if settled["adc"] != "4067":
+                problems.append(f"t=18.6: settled ADC readout {settled['adc']!r}, expected 4067")
+            if "886" not in settled["adcNote"]:
+                problems.append(f"t=18.6: 15 ms comparison missing, got {settled['adcNote']!r}")
+            if settled["adcWarn"]:
+                problems.append("t=18.6: settled ADC readout should not be a warning")
 
-            times = (0.1, 5.4, 9.4, 15.0, 18.6)
+            times = (0.1, 1.8, 5.4, 9.4, 15.0, 18.6)
 
             def fresh_page():
                 context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
