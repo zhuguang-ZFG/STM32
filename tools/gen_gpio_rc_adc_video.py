@@ -596,32 +596,48 @@ def check_whiteboard_page(storyboard: dict, spice: dict, scale: float = 1.0) -> 
                 problems.append(f"t=0.1: first frame is not clean: {debug['visibleElements']}")
             if debug["paperColor"].lower() not in ("#f5ebd7", "rgb(245, 235, 215)"):
                 problems.append(f"t=0.1: paper color is {debug['paperColor']!r}")
+            if debug["fx"]["chargeParticles"] != 0 or debug["fx"]["pulse"] is not None or debug["fx"]["activeHighlight"] != 0:
+                problems.append(f"t=0.1: motion effects should be idle, got {debug['fx']}")
             debug, immediate = snapshot(page, 1.8)
             if immediate["adc"] != "0" or "立即采样" not in immediate["adcNote"] or not immediate["adcWarn"]:
                 problems.append(f"t=1.8: immediate-sample failure state missing: {immediate}")
             if debug["penText"] != "小电讲电路" or not debug["pen"]["visible"]:
                 problems.append(f"t=1.8: creator pen branding missing: {debug}")
+            if debug["fx"]["pulse"] != "fail" or debug["fx"]["chargeParticles"] <= 0 or debug["fx"]["activeHighlight"] <= 0:
+                problems.append(f"t=1.8: failure pulse/charge motion missing, got {debug['fx']}")
             for t, phase, expected in ((0.925, "ink", 0.375), (2.41, "color", 0.4)):
                 debug, _ = snapshot(page, t)
                 if debug["pen"]["phase"] != phase or abs(debug["pen"]["progress"] - expected) > 1e-6:
                     problems.append(
                         f"t={t:g}: pen frontier {debug['pen']} does not match linear {phase} progress {expected}"
                     )
-            _, early = snapshot(page, 3.9)
+            debug, early = snapshot(page, 3.9)
             if not early["adc"].isdigit() or int(early["adc"]) <= 0 or "0 码" in early["adcNote"]:
                 problems.append(f"t=3.9: early charge state is inconsistent: {early}")
-            _, sample = snapshot(page, 15.0)
+            if debug["fx"]["pulse"] is not None or debug["fx"]["chargeParticles"] <= 0:
+                problems.append(f"t=3.9: charge flow state inconsistent, got {debug['fx']}")
+            debug, sample = snapshot(page, 15.0)
             if sample["adc"] != "3181" or not sample["voltage"].startswith("2.56"):
                 problems.append(f"t=15: sample readout mismatch: {sample}")
+            if debug["fx"]["pulse"] != "sample" or debug["fx"]["traces"].get("tau") != 1 or debug["fx"]["traces"].get("sample") != 1:
+                problems.append(f"t=15: sample pulse/data cursor incomplete, got {debug['fx']}")
+            if debug["fx"]["traces"].get("settle") != 0:
+                problems.append(f"t=15: settle trace leaked before its cue, got {debug['fx']['traces']}")
             _, nearly = snapshot(page, 18.15)
             if "886" in nearly["adcNote"]:
                 problems.append(f"t=18.15: settled delta appears before 50 ms: {nearly}")
-            _, settled = snapshot(page, 18.6)
+            debug, settled = snapshot(page, 18.6)
             if settled["adc"] != "4067" or "886" not in settled["adcNote"] or settled["adcWarn"]:
                 problems.append(f"t=18.6: settled readout mismatch: {settled}")
+            if debug["fx"]["pulse"] is not None or debug["fx"]["traces"].get("settle") != 1:
+                problems.append(f"t=18.6: settled motion state incomplete, got {debug['fx']}")
             debug, _ = snapshot(page, 19.8)
             if not debug["finalGaze"] or debug["pen"]["visible"] or len(debug["visibleElements"]) != len(annotation["elements"]):
                 problems.append(f"t=19.8: final gaze invariant failed: {debug}")
+            if abs(debug["fx"]["progress"] - 0.99) > 1e-6 or debug["fx"]["chargeParticles"] != 0:
+                problems.append(f"t=19.8: final progress/particles incorrect, got {debug['fx']}")
+            if any(abs(value - 1) > 1e-6 for value in debug["fx"]["traces"].values()):
+                problems.append(f"t=19.8: data traces not complete, got {debug['fx']['traces']}")
             context.close()
 
             times = (0.1, 1.8, 3.9, 5.4, 9.4, 15.0, 18.6, 19.8)
