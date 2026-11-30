@@ -1,6 +1,6 @@
-# GPIO → RC → ADC · 20 秒原理动画
+# GPIO → RC → ADC · 20 秒 / 90 秒原理动画
 
-用 **ngspice 真实仿真数据** 驱动 **Three.js 三维电路**，以 1280×720 设计坐标逐帧渲染 20 秒中文讲解片；默认输出 720p，`--1080p` 输出 1920×1080 发布母版，`--whiteboard` 输出字幕驱动的白板手绘版本。
+用 **ngspice 真实仿真数据** 驱动 **Three.js 三维电路**，以 1280×720 设计坐标逐帧渲染中文讲解片；默认输出 20 秒版，`--long` 输出 90 秒合集版，`--1080p` 输出 1920×1080 发布母版，`--whiteboard` 输出字幕驱动的白板手绘版本。
 
 ## 电路与数据边界
 
@@ -30,16 +30,18 @@ npm install
 python tools/gen_gpio_rc_adc_video.py --check
 python tools/gen_gpio_rc_adc_video.py --check --1080p
 python tools/gen_gpio_rc_adc_video.py --check --whiteboard --1080p
+python tools/gen_gpio_rc_adc_video.py --check --long --whiteboard --1080p
 ```
 
-`--check` 默认检查 7 个 1280×720 关键帧及同一时刻重渲染一致性；加 `--1080p` 时按 1920×1080 截图检查。白板模式额外校验 `whiteboard.json` 的语义分区、字幕关联、时间不重叠、未来区域零泄漏和结尾至少 500 ms 凝视；输出到 `.temp/gpio-rc-adc/check-whiteboard/`，不生成成片。
+`--check` 默认检查 7 个 1280×720 关键帧及同一时刻重渲染一致性；加 `--1080p` 时按 1920×1080 截图检查。白板模式额外校验 annotation 的语义分区、字幕关联、时间不重叠、未来区域零泄漏和结尾凝视；长版还会检查 90 秒时序、动态效果边界和 SPICE 曲线完成度。
 
 ## 成片
 
 ```bash
 python tools/gen_gpio_rc_adc_video.py          # 1280×720
 python tools/gen_gpio_rc_adc_video.py --1080p  # 1920×1080 发布母版 + B站封面
-python tools/gen_gpio_rc_adc_video.py --whiteboard --1080p  # 白板手绘发布母版
+python tools/gen_gpio_rc_adc_video.py --whiteboard --1080p  # 20 秒白板手绘发布母版
+python tools/gen_gpio_rc_adc_video.py --long --whiteboard --1080p  # 90 秒幽默科普合集版
 ```
 
 产物写到 `final-videos/gpio-rc-adc/`（Git 忽略）：
@@ -51,6 +53,9 @@ python tools/gen_gpio_rc_adc_video.py --whiteboard --1080p  # 白板手绘发布
 - `poster*.png`、`contact-sheet*.jpg`
 - `bilibili-cover.png`、`bilibili-cover-whiteboard.png` — 1146×717 专用封面，含“AI 配音”标识
 - `media-report*.json` — 时长/帧数/编码/码率核验、SPICE 校验点、配音实际语音、各产物 SHA-256
+- `gpio-rc-adc-90s-whiteboard-1080p.mp4` — 90 秒、1920×1080、30 fps、2700 帧、H.264 + AAC
+- `gpio-rc-adc-90s-whiteboard-1080p.srt` — 五段长版字幕
+- `bilibili-cover-whiteboard-90s.png` — 90 秒版专用封面
 
 ## 白板模式
 
@@ -62,7 +67,7 @@ python tools/gen_gpio_rc_adc_video.py --whiteboard --1080p  # 白板手绘发布
 - 结尾保留至少 500 ms 完整画面凝视；`window.renderAt(t)` 仍只由时间决定，便于逐帧渲染和回归检查。
 - 动态效果包括电荷粒子、ADC 采样脉冲、SPICE 曲线游标、活动面板高亮、进度条和字幕入场；全部由 `renderAt(t)` 确定性计算。
 
-白板页源文件是 `whiteboard.html` / `whiteboard.js`，标注源是 `whiteboard.json`；3D 页 `index.html` / `scene.js` 继续保留。
+白板页源文件是 `whiteboard.html` / `whiteboard.js`，短版标注是 `whiteboard.json`，90 秒版标注是 `whiteboard-long.json`；3D 页 `index.html` / `scene.js` 继续保留。长版采用“旁白先行 → 分镜/时序 → 音效 → 合成”的顺序，参考了 `video_explainer` 的工程管线。
 
 网页源本身可检查：启动任意静态服务器后打开 `video/gpio-rc-adc/index.html`（`?capture=1` 关闭自动播放）。页面通过 import map 从根 `node_modules/three/build/` 加载 Three.js。
 
