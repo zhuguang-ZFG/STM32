@@ -345,6 +345,7 @@
       activeElement: s.active ? s.active.el.id : null,
       progress: s.overall,
       pen: { x: lastPen.x, y: lastPen.y, visible: lastPen.visible },
+      penText: (document.querySelector('#pen text') || {}).textContent || '',
       futureLeaks: leaks,
       finalGaze: s.finalGaze
     };

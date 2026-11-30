@@ -596,9 +596,11 @@ def check_whiteboard_page(storyboard: dict, spice: dict, scale: float = 1.0) -> 
                 problems.append(f"t=0.1: first frame is not clean: {debug['visibleElements']}")
             if debug["paperColor"].lower() not in ("#f5ebd7", "rgb(245, 235, 215)"):
                 problems.append(f"t=0.1: paper color is {debug['paperColor']!r}")
-            _, immediate = snapshot(page, 1.8)
+            debug, immediate = snapshot(page, 1.8)
             if immediate["adc"] != "0" or "立即采样" not in immediate["adcNote"] or not immediate["adcWarn"]:
                 problems.append(f"t=1.8: immediate-sample failure state missing: {immediate}")
+            if debug["penText"] != "小电讲电路" or not debug["pen"]["visible"]:
+                problems.append(f"t=1.8: creator pen branding missing: {debug}")
             _, early = snapshot(page, 3.9)
             if not early["adc"].isdigit() or int(early["adc"]) <= 0 or "0 码" in early["adcNote"]:
                 problems.append(f"t=3.9: early charge state is inconsistent: {early}")

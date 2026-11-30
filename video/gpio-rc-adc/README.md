@@ -58,7 +58,7 @@ python tools/gen_gpio_rc_adc_video.py --whiteboard --1080p  # 白板手绘发布
 
 - `whiteboard.json` 是唯一分区标注源：五个语义区域与五段字幕一一对应，含整数像素区域、开始/持续时间、保护区。
 - 每个区域只在自身时间窗内出现；允许掩码 = 区域减去后续区域和 `protectedRegions`，未开始区域不能提前露线。
-- 每个区域先连续 `ink` 走线，再以轮廓扫描 `color` 添彩；所有区域共享持久画布，已画内容不消失。
+- 每个区域先连续 `ink` 走线，再以轮廓扫描 `color` 添彩；所有区域共享持久画布，已画内容不消失；笔杆标识为“小电讲电路”。
 - 结尾保留至少 500 ms 完整画面凝视；`window.renderAt(t)` 仍只由时间决定，便于逐帧渲染和回归检查。
 
 白板页源文件是 `whiteboard.html` / `whiteboard.js`，标注源是 `whiteboard.json`；3D 页 `index.html` / `scene.js` 继续保留。
