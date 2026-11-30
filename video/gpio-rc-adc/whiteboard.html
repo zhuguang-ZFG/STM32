@@ -55,6 +55,9 @@
     .element .ink { fill: none; stroke: var(--ink); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
     .element .color { fill: none; stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; }
     #pen { pointer-events: none; }
+    #fx-layer { pointer-events: none; }
+    .progress-track { position: absolute; left: 34px; right: 34px; bottom: 7px; height: 3px; border-radius: 999px; background: rgba(59, 58, 53, 0.12); overflow: hidden; }
+    #progress-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--amber), var(--green)); }
   </style>
 </head>
 <body>
@@ -62,6 +65,7 @@
     <svg id="stage" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" aria-label="GPIO 到 RC 到 ADC 的白板手绘示意">
       <defs id="stage-defs"></defs>
       <g id="art-layer"></g>
+      <g id="fx-layer"></g>
       <g id="pen" visibility="hidden">
         <ellipse cx="3" cy="5" rx="11" ry="4" fill="#3b3a35" opacity="0.12"/>
         <g transform="rotate(24)">
@@ -103,6 +107,7 @@
       <span id="takeaway-text">数字引脚输出高电平，外部模拟节点仍需充电。</span>
     </div>
     <div class="subtitle"><span id="subtitle-text">GPIO 拉高，ADC 还看不到。</span></div>
+    <div class="progress-track" aria-hidden="true"><div id="progress-fill"></div></div>
     <div class="timecode" id="timecode">00:00 / 00:20</div>
   </main>
   <script src="data.js"></script>

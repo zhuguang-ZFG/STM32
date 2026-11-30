@@ -11,7 +11,7 @@
   - `V(10 ms) = 2.086 V`（63.2%）
   - `V(15 ms) = 2.564 V` → `3181`
   - `V(50 ms) ≈ 3.278 V`（5τ）→ `4067`
-- `data.js` 由生成器从 `response.csv` 写出：3D 页的曲线和读数由它驱动；白板页的 `ART` 线稿是示意图，仅数值读数与时间映射使用 SPICE 数据。
+- `data.js` 由生成器从 `response.csv` 写出：3D 页的曲线和读数由它驱动；白板页的 `ART` 线稿是示意图，但曲线游标、数值读数和时间映射由 SPICE 数据驱动。
 
 ## 依赖
 
@@ -60,6 +60,7 @@ python tools/gen_gpio_rc_adc_video.py --whiteboard --1080p  # 白板手绘发布
 - 每个区域只在自身时间窗内出现；允许掩码 = 区域减去后续区域和 `protectedRegions`，未开始区域不能提前露线。
 - 每个区域先连续 `ink` 走线，再以轮廓扫描 `color` 添彩；所有区域共享持久画布，已画内容不消失；笔杆标识为“小电讲电路”。
 - 结尾保留至少 500 ms 完整画面凝视；`window.renderAt(t)` 仍只由时间决定，便于逐帧渲染和回归检查。
+- 动态效果包括电荷粒子、ADC 采样脉冲、SPICE 曲线游标、活动面板高亮、进度条和字幕入场；全部由 `renderAt(t)` 确定性计算。
 
 白板页源文件是 `whiteboard.html` / `whiteboard.js`，标注源是 `whiteboard.json`；3D 页 `index.html` / `scene.js` 继续保留。
 

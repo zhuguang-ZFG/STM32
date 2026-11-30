@@ -27,6 +27,15 @@
   var penNode = document.getElementById('pen');
   var defs = document.getElementById('stage-defs');
   var layer = document.getElementById('art-layer');
+  var fxLayer = document.getElementById('fx-layer');
+  var progressFill = document.getElementById('progress-fill');
+  var chargeGuides = [];
+  var chargeParticles = [];
+  var traces = [];
+  var pulseFail = null;
+  var pulseSample = null;
+  var activeHighlight = null;
+  var fxState = { progress: 0, chargeParticles: 0, pulse: null, traces: {} };
   var penShape = null;
   var penLength = 0;
   var lastPen = { x: -1, y: -1, visible: false, phase: null, progress: 0 };
@@ -65,27 +74,19 @@
     ],
     tau: [
       { d: 'M 554 194 L 742 192 L 744 514 L 556 516 Z', kind: 'ink' },
-      { d: 'M 560 460 C 600 455 620 380 660 320 C 690 276 715 258 740 250', kind: 'ink' },
       { d: 'M 620 460 L 620 320', kind: 'ink' },
-      { d: 'M 560 480 L 620 480 L 620 490 L 560 490', kind: 'ink' },
-      { d: 'M 560 460 C 600 455 620 380 660 320', kind: 'color', color: '#1f7fa8' },
-      { d: 'M 614 320 A 6 6 0 1 0 626 320 A 6 6 0 1 0 614 320', kind: 'color', color: '#b8791b' }
+      { d: 'M 560 480 L 620 480 L 620 490 L 560 490', kind: 'ink' }
     ],
     sample: [
       { d: 'M 794 194 L 982 192 L 984 514 L 796 516 Z', kind: 'ink' },
-      { d: 'M 800 460 C 830 440 850 360 860 330 C 880 290 920 268 960 260', kind: 'ink' },
       { d: 'M 860 250 L 860 460', kind: 'ink' },
-      { d: 'M 860 330 L 930 330 L 930 360', kind: 'ink' },
-      { d: 'M 860 330 C 880 290 920 268 960 260', kind: 'color', color: '#2f8060' },
-      { d: 'M 854 330 A 6 6 0 1 0 866 330 A 6 6 0 1 0 854 330', kind: 'color', color: '#2f8060' }
+      { d: 'M 860 330 L 930 330 L 930 360', kind: 'ink' }
     ],
     settle: [
       { d: 'M 1034 194 L 1222 192 L 1224 514 L 1036 516 Z', kind: 'ink' },
-      { d: 'M 1040 330 C 1080 300 1120 280 1160 278 L 1216 278', kind: 'ink' },
       { d: 'M 1080 380 L 1180 380 L 1180 450 L 1080 450 Z', kind: 'ink' },
       { d: 'M 1100 410 L 1100 430 M 1120 410 L 1120 430 M 1140 410 L 1140 430 M 1160 410 L 1160 430', kind: 'ink' },
-      { d: 'M 1080 380 L 1180 380 L 1180 450 L 1080 450 Z', kind: 'color', color: '#2f8060' },
-      { d: 'M 1210 278 A 6 6 0 1 0 1222 278 A 6 6 0 1 0 1210 278', kind: 'color', color: '#2f8060' }
+      { d: 'M 1080 380 L 1180 380 L 1180 450 L 1080 450 Z', kind: 'color', color: '#2f8060' }
     ]
   };
 
@@ -96,6 +97,165 @@
     if (attrs) Object.keys(attrs).forEach(function (k) { node.setAttribute(k, String(attrs[k])); });
     if (parent) parent.appendChild(node);
     return node;
+  }
+
+  function chartGeometry(region, endMs) {
+    return {
+      left: region.x + 24,
+      right: region.x + region.width - 24,
+      top: region.y + 54,
+      bottom: endMs >= 50 ? region.y + 180 : region.y + region.height - 54,
+      endMs: endMs
+    };
+  }
+
+  function chartPoint(ms, geo) {
+    var x = geo.left + clamp(ms / geo.endMs, 0, 1) * (geo.right - geo.left);
+    var y = geo.bottom - clamp(voltageAt(ms) / CIRCUIT.vcc, 0, 1) * (geo.bottom - geo.top);
+    return { x: x, y: y };
+  }
+
+  function buildEffects(elements) {
+    fxLayer.textContent = '';
+    chargeGuides = [];
+    chargeParticles = [];
+    traces = [];
+    fxState = { progress: 0, chargeParticles: 0, pulse: null, traces: {} };
+
+    activeHighlight = svgEl('rect', {
+      x: 0, y: 0, width: 0, height: 0, rx: 18, fill: 'none',
+      stroke: '#b8791b', 'stroke-width': 3, 'stroke-dasharray': '10 8', opacity: 0
+    }, fxLayer);
+
+    chargeGuides.push(svgEl('path', {
+      d: 'M 150 264 L 200 264 L 200 226 L 250 226', fill: 'none', stroke: 'none'
+    }, defs));
+    chargeGuides.push(svgEl('path', {
+      d: 'M 320 300 L 340 300 L 408 300 L 440 300 L 496 300 L 496 400 L 320 400',
+      fill: 'none', stroke: 'none'
+    }, defs));
+    for (var i = 0; i < 10; i += 1) {
+      chargeParticles.push({
+        node: svgEl('circle', { r: 4.2, fill: '#b8791b', stroke: '#f5ebd7', 'stroke-width': 1.2, opacity: 0 }, fxLayer),
+        guide: i < 5 ? 0 : 1,
+        offset: (i % 5) / 5
+      });
+    }
+
+    pulseFail = svgEl('circle', {
+      cx: 200, cy: 380, r: 10, fill: 'none', stroke: '#b64b4b', 'stroke-width': 3, opacity: 0
+    }, fxLayer);
+    pulseSample = svgEl('circle', {
+      cx: 860, cy: 330, r: 10, fill: 'none', stroke: '#2f8060', 'stroke-width': 3, opacity: 0
+    }, fxLayer);
+
+    elements.forEach(function (el) {
+      if (['tau', 'sample', 'settle'].indexOf(el.id) < 0) return;
+      var endMs = el.id === 'tau' ? CIRCUIT.tau_ms : (el.id === 'sample' ? CIRCUIT.sample_ms : CIRCUIT.settled_ms);
+      var geo = chartGeometry(el.region, endMs);
+      var points = [];
+      for (var ms = 0; ms <= endMs; ms += Math.max(0.25, endMs / 80)) {
+        var pt = chartPoint(ms, geo);
+        points.push(pt.x.toFixed(2) + ',' + pt.y.toFixed(2));
+      }
+      var color = el.id === 'tau' ? '#1f7fa8' : '#2f8060';
+      var trace = svgEl('path', {
+        d: 'M' + points.join(' L'), fill: 'none', stroke: color, 'stroke-width': 3.2,
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0
+      }, fxLayer);
+      var len = trace.getTotalLength();
+      trace.setAttribute('stroke-dasharray', String(len));
+      trace.setAttribute('stroke-dashoffset', String(len));
+      var dot = svgEl('circle', { r: 5.5, fill: color, stroke: '#f5ebd7', 'stroke-width': 2, opacity: 0 }, fxLayer);
+      var line = svgEl('line', {
+        x1: geo.left, x2: geo.left, y1: geo.top, y2: geo.bottom,
+        stroke: color, 'stroke-width': 1.2, 'stroke-dasharray': '4 5', opacity: 0
+      }, fxLayer);
+      traces.push({ id: el.id, geo: geo, trace: trace, dot: dot, line: line, len: len, endMs: endMs });
+    });
+  }
+
+  function renderEffects(s) {
+    if (!ann || !activeHighlight) {
+      progressFill.style.width = (s.t / DURATION * 100).toFixed(3) + '%';
+      return;
+    }
+    progressFill.style.width = (s.t / DURATION * 100).toFixed(3) + '%';
+    var intro = s.cue ? clamp((s.t - s.cue.start) / 0.28, 0, 1) : 1;
+    [dom.kicker, dom.title, dom.subtitle, dom.takeaway].forEach(function (el, index) {
+      el.style.opacity = String(intro);
+      el.style.transform = 'translateY(' + ((1 - intro) * (index === 2 ? 10 : 6)).toFixed(2) + 'px)';
+    });
+
+    if (s.active) {
+      var r = s.active.region;
+      activeHighlight.setAttribute('x', String(r.x - 5));
+      activeHighlight.setAttribute('y', String(r.y - 5));
+      activeHighlight.setAttribute('width', String(r.width + 10));
+      activeHighlight.setAttribute('height', String(r.height + 10));
+      activeHighlight.setAttribute('opacity', String(0.42 + 0.18 * Math.sin(s.t * 7)));
+      activeHighlight.setAttribute('stroke-dashoffset', String(-s.t * 18));
+    } else {
+      activeHighlight.setAttribute('opacity', '0');
+    }
+    fxState.activeHighlight = s.active ? Number(activeHighlight.getAttribute('opacity')) : 0;
+
+    var visibleParticles = 0;
+    chargeParticles.forEach(function (particle) {
+      var guide = null;
+      var u = 0;
+      if (s.t >= 0.8 && s.t < 3.8 && particle.guide === 0) {
+        guide = chargeGuides[0];
+        u = (s.t * 0.85 + particle.offset) % 1;
+      } else if (s.simMs > 0 && s.simMs < CIRCUIT.settled_ms && particle.guide === 1) {
+        guide = chargeGuides[1];
+        u = (s.simMs * 0.16 + particle.offset) % 1;
+      }
+      if (guide && guide.getTotalLength()) {
+        var pt = guide.getPointAtLength(u * guide.getTotalLength());
+        particle.node.setAttribute('cx', String(pt.x));
+        particle.node.setAttribute('cy', String(pt.y));
+        particle.node.setAttribute('opacity', '0.95');
+        visibleParticles += 1;
+      } else {
+        particle.node.setAttribute('opacity', '0');
+      }
+    });
+    fxState.chargeParticles = visibleParticles;
+
+    if (s.sampleFail) {
+      var failPhase = ((s.t - 1.25) % 0.65) / 0.65;
+      pulseFail.setAttribute('r', String(8 + failPhase * 26));
+      pulseFail.setAttribute('opacity', String(1 - failPhase));
+    } else {
+      pulseFail.setAttribute('opacity', '0');
+    }
+    var sampling = s.t >= 11.2 && s.t < 15.8;
+    if (sampling) {
+      var samplePhase = ((s.t - 11.2) % 0.9) / 0.9;
+      pulseSample.setAttribute('r', String(8 + samplePhase * 30));
+      pulseSample.setAttribute('opacity', String(1 - samplePhase));
+    } else {
+      pulseSample.setAttribute('opacity', '0');
+    }
+    fxState.pulse = s.sampleFail ? 'fail' : (sampling ? 'sample' : null);
+
+    traces.forEach(function (tr) {
+      var item = items.filter(function (it) { return it.el.id === tr.id; })[0];
+      var started = item && s.tMs >= item.startMs;
+      var reveal = started ? item.inkProgress : 0;
+      tr.trace.setAttribute('stroke-dashoffset', String(tr.len * (1 - reveal)));
+      tr.trace.setAttribute('opacity', started ? '0.95' : '0');
+      var pt = chartPoint(Math.min(s.simMs, tr.endMs), tr.geo);
+      tr.dot.setAttribute('cx', String(pt.x));
+      tr.dot.setAttribute('cy', String(pt.y));
+      tr.dot.setAttribute('opacity', started ? '1' : '0');
+      tr.line.setAttribute('x1', String(pt.x));
+      tr.line.setAttribute('x2', String(pt.x));
+      tr.line.setAttribute('opacity', started ? '0.28' : '0');
+      fxState.traces[tr.id] = reveal;
+    });
+    fxState.progress = s.t / DURATION;
   }
 
   // ---------- electrical timing, identical to scene.js ----------
@@ -209,6 +369,7 @@
       });
     });
     penShape = penNode;
+    buildEffects(elements);
   }
 
 
@@ -321,6 +482,7 @@
       dom.adcNote.textContent = '采样值 = V / ' + CIRCUIT.vcc + ' × ' + FULL_SCALE;
     }
     dom.timecode.textContent = fmtTime(s.t) + ' / ' + fmtTime(DURATION);
+    renderEffects(s);
     return s;
   }
 
@@ -345,6 +507,7 @@
       pen: { x: lastPen.x, y: lastPen.y, visible: lastPen.visible, phase: lastPen.phase, progress: lastPen.progress },
       penText: (document.querySelector('#pen text') || {}).textContent || '',
       futureLeaks: leaks,
+      fx: fxState,
       finalGaze: s.finalGaze
     };
   }
@@ -354,7 +517,6 @@
   window.whiteboardDebug = debug;
   window.videoReady = false;
 
-  renderAt(0);
 
   fetch('whiteboard.json').then(function (r) {
     if (!r.ok) throw new Error('whiteboard.json HTTP ' + r.status);
