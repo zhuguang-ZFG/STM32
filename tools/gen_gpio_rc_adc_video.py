@@ -621,6 +621,8 @@ def check_whiteboard_page(storyboard: dict, spice: dict, scale: float = 1.0) -> 
                 problems.append(f"t=15: sample readout mismatch: {sample}")
             if debug["fx"]["pulse"] != "sample" or debug["fx"]["traces"].get("tau") != 1 or debug["fx"]["traces"].get("sample") != 1:
                 problems.append(f"t=15: sample pulse/data cursor incomplete, got {debug['fx']}")
+            if debug["fx"]["traces"].get("settle") != 0:
+                problems.append(f"t=15: settle trace leaked before its cue, got {debug['fx']['traces']}")
             _, nearly = snapshot(page, 18.15)
             if "886" in nearly["adcNote"]:
                 problems.append(f"t=18.15: settled delta appears before 50 ms: {nearly}")
