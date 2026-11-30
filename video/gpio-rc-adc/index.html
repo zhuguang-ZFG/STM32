@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPIO → RC → ADC · 20 秒原理动画</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07111f;
+      --panel: rgba(13, 27, 45, 0.92);
+      --line: rgba(125, 211, 252, 0.18);
+      --text: #eef8ff;
+      --muted: #93a9bd;
+      --cyan: #38bdf8;
+      --amber: #fbbf24;
+      --green: #34d399;
+      --red: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; }
+    body {
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 12%, rgba(14, 116, 144, 0.22), transparent 34%),
+        radial-gradient(circle at 86% 30%, rgba(180, 83, 9, 0.14), transparent 30%),
+        linear-gradient(145deg, #06101d 0%, #0a1728 58%, #07111f 100%);
+    }
+    #app { position: relative; width: 1280px; height: 720px; overflow: hidden; }
+    #app::before {
+      content: "";
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+      background-size: 36px 36px;
+      mask-image: linear-gradient(to bottom, black, transparent 82%);
+    }
+    .topbar { position: absolute; left: 34px; right: 34px; top: 24px; height: 38px; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 700; letter-spacing: 0.02em; }
+    .brand-mark { width: 28px; height: 28px; border: 1px solid rgba(56, 189, 248, 0.55); border-radius: 8px; display: grid; place-items: center; color: var(--cyan); background: rgba(56, 189, 248, 0.08); }
+    .duration { font: 14px ui-monospace, "Cascadia Code", monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; background: rgba(7, 17, 31, 0.6); }
+    .steps { position: absolute; left: 50%; top: 28px; transform: translateX(-50%); display: flex; gap: 8px; }
+    .step { font-size: 13px; color: var(--muted); padding: 6px 12px; border-radius: 999px; border: 1px solid transparent; }
+    .step.active { color: var(--text); border-color: rgba(56, 189, 248, 0.38); background: rgba(56, 189, 248, 0.12); }
+    .headline { position: absolute; left: 36px; top: 84px; width: 720px; }
+    .kicker { color: var(--cyan); font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 8px; }
+    h1 { margin: 0; font-size: 34px; line-height: 1.2; letter-spacing: -0.02em; }
+    .formula { position: absolute; right: 36px; top: 80px; width: 452px; padding: 11px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+    .formula-label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+    .formula-main { font: 700 21px ui-monospace, "Cascadia Code", monospace; color: var(--amber); }
+    .formula-sub { color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+    .circuit-panel { position: absolute; left: 28px; top: 172px; width: 730px; height: 358px; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: linear-gradient(160deg, rgba(13, 35, 51, 0.7), rgba(7, 17, 31, 0.35)); }
+    #scene { position: absolute; inset: 0; width: 730px; height: 358px; }
+    .scene-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; font-size: 13px; line-height: 1; padding: 7px 9px; border-radius: 7px; color: var(--text); background: rgba(4, 12, 22, 0.82); border: 1px solid rgba(148, 163, 184, 0.22); box-shadow: 0 5px 16px rgba(0, 0, 0, 0.22); }
+    .scene-label.cyan { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.4); }
+    .scene-label.amber { color: #fcd34d; border-color: rgba(251, 191, 36, 0.4); }
+    .scene-label.green { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.4); }
+    .chart-panel { position: absolute; right: 28px; top: 172px; width: 474px; height: 358px; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+    .chart-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .chart-title { font-size: 16px; font-weight: 700; }
+    .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+    .legend span { display: flex; align-items: center; gap: 5px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot.cyan { background: var(--cyan); }
+    .dot.amber { background: var(--amber); }
+    #chart { width: 438px; height: 200px; display: block; }
+    .readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .readout { border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 11px; padding: 10px 12px; background: rgba(2, 8, 17, 0.36); }
+    .readout-label { color: var(--muted); font-size: 11px; margin-bottom: 5px; }
+    .readout-value { font: 700 23px ui-monospace, "Cascadia Code", monospace; color: var(--amber); }
+    .readout-value.green { color: var(--green); }
+    .readout-note { color: var(--muted); font-size: 11px; margin-top: 3px; }
+    .takeaway { position: absolute; left: 28px; right: 28px; top: 548px; min-height: 66px; display: flex; align-items: center; gap: 16px; padding: 14px 20px; border: 1px solid rgba(52, 211, 153, 0.2); border-radius: 14px; background: linear-gradient(90deg, rgba(6, 78, 59, 0.2), rgba(13, 27, 45, 0.88)); }
+    .takeaway-tag { flex: 0 0 auto; color: var(--green); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
+    #takeaway-text { font-size: 20px; line-height: 1.35; font-weight: 600; }
+    .subtitle { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: 1120px; min-height: 50px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px 22px; border-radius: 12px; background: rgba(2, 6, 12, 0.84); border: 1px solid rgba(148, 163, 184, 0.16); }
+    #subtitle-text { font-size: 24px; line-height: 1.3; font-weight: 600; letter-spacing: 0.01em; }
+    .timecode { position: absolute; right: 34px; bottom: 6px; color: var(--muted); font: 12px ui-monospace, "Cascadia Code", monospace; }
+  </style>
+</head>
+<body>
+  <main id="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">µC</span><span>STM32 · 模拟采样</span></div>
+      <div class="duration">20 秒原理动画</div>
+    </header>
+    <nav class="steps" aria-label="原理步骤">
+      <span class="step active" data-step="0">1 · GPIO</span>
+      <span class="step" data-step="1">2 · RC</span>
+      <span class="step" data-step="2">3 · ADC</span>
+    </nav>
+    <section class="headline">
+      <div class="kicker" id="kicker">从一个数字电平开始</div>
+      <h1 id="title">GPIO 拉高，电压却不会瞬间到位</h1>
+    </section>
+    <aside class="formula">
+      <div class="formula-label">时间常数</div>
+      <div class="formula-main">τ = R × C = 10 ms</div>
+      <div class="formula-sub">10 kΩ × 1 µF · 理想 GPIO · ADC 输入高阻</div>
+    </aside>
+    <section class="circuit-panel" aria-label="GPIO RC ADC 三维电路">
+      <canvas id="scene"></canvas>
+      <div class="scene-label cyan" id="label-mcu">STM32</div>
+      <div class="scene-label cyan" id="label-pa0">PA0 · GPIO</div>
+      <div class="scene-label amber" id="label-r">R · 10 kΩ</div>
+      <div class="scene-label amber" id="label-c">C · 1 µF</div>
+      <div class="scene-label green" id="label-adc">ADC IN0</div>
+      <div class="scene-label" id="label-gnd">GND</div>
+    </section>
+    <section class="chart-panel" aria-label="电压曲线">
+      <div class="chart-head">
+        <div class="chart-title">电压随时间变化</div>
+        <div class="legend"><span><i class="dot cyan"></i>GPIO</span><span><i class="dot amber"></i>RC 节点</span></div>
+      </div>
+      <svg id="chart" viewBox="0 0 438 200" role="img" aria-label="GPIO 阶跃与 RC 充电曲线"></svg>
+      <div class="readouts">
+        <div class="readout">
+          <div class="readout-label">RC 节点电压</div>
+          <div class="readout-value" id="voltage">0.000 V</div>
+          <div class="readout-note" id="voltage-note">等待 GPIO 拉高</div>
+        </div>
+        <div class="readout">
+          <div class="readout-label">12-bit ADC</div>
+          <div class="readout-value green" id="adc">—</div>
+          <div class="readout-note" id="adc-note">Vref = 3.3 V</div>
+        </div>
+      </div>
+    </section>
+    <section class="takeaway">
+      <span class="takeaway-tag">记住这一点</span>
+      <span id="takeaway-text">数字引脚输出高电平，外部模拟节点仍需充电。</span>
+    </section>
+    <div class="subtitle"><span id="subtitle-text">GPIO 输出 3.3 V，ADC 不会立刻看到。</span></div>
+    <div class="timecode" id="timecode">00:00 / 00:20</div>
+  </main>
+  <script type="importmap">
+    { "imports": { "three": "../../node_modules/three/build/three.module.js" } }
+  </script>
+  <script src="data.js"></script>
+  <script type="module" src="scene.js"></script>
+</body>
+</html>
