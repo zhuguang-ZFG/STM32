@@ -84,6 +84,8 @@ def load_storyboard() -> dict:
         for field in ("id", "title", "kicker", "subtitle", "takeaway", "say", "step"):
             if field not in cue:
                 fail(f"cue {cue.get('id')} missing {field}")
+        if cue["subtitle"] != cue["say"]:
+            fail(f"cue {cue['id']} subtitle must transcribe the narration")
     return data
 
 
