@@ -1,6 +1,7 @@
 * GPIO -> RC low-pass -> ADC sampling demo
+* PB0 drives the step; PA0/ADC_IN0 senses the node with high impedance.
 * Ideal 3.3 V GPIO step; R = 10 kohm; C = 1 uF.
-* ADC input is assumed high impedance and is not a SPICE load.
+* The ADC input is not a SPICE load; PA0 only reads the RC node.
 * tau = R*C = 10 ms; 15 ms = 1.5 tau; 50 ms = 5 tau.
 Vgpio in 0 PULSE(0 3.3 0 1n 1n 1 2)
 R1 in out 10k

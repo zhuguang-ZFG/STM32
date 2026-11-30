@@ -308,6 +308,7 @@ def _blank(path: Path) -> tuple[float, float]:
 
 
 def check_page(storyboard: dict, spice: dict) -> None:
+    from PIL import Image
     from playwright.sync_api import sync_playwright
 
     server, base = serve_root()
@@ -353,18 +354,51 @@ def check_page(storyboard: dict, spice: dict) -> None:
             if zero["title"] != storyboard["cues"][0]["title"]:
                 problems.append("t=0.1: hook title missing")
 
+            times = (0.1, 5.4, 9.4, 15.0, 18.6)
+
+            def fresh_page():
+                context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
+                fresh = context.new_page()
+                fresh.on("pageerror", lambda exc: problems.append(f"fresh page pageerror: {exc}"))
+                fresh.add_init_script("window.__CAPTURE__ = true;")
+                fresh.goto(base + "/video/gpio-rc-adc/index.html?capture=1", wait_until="load")
+                fresh.wait_for_function("window.videoReady === true", timeout=45000)
+                return context, fresh
+
+            # Extract key frames on a page whose render history starts clean, then
+            # replay the same sequence on another clean page. A rerun must produce
+            # byte-identical frames, not merely similar ones.
+            capture_context, capture_page = fresh_page()
             hashes = []
-            for t in (0.1, 5.4, 9.4, 15.0, 18.6):
-                page.evaluate("t => window.renderAt(t)", t)
+            for t in times:
+                capture_page.evaluate("t => window.renderAt(t)", t)
                 shot = check_dir / f"t{t:04.1f}.png"
-                page.screenshot(path=str(shot))
+                capture_page.screenshot(path=str(shot))
                 mean, stddev = _blank(shot)
                 if stddev < 8:
                     problems.append(f"t={t:g}: frame nearly blank (mean {mean:.1f}, std {stddev:.1f})")
+                with Image.open(shot) as image:
+                    if image.size != (1280, 720):
+                        problems.append(f"t={t:g}: frame is {image.size[0]}x{image.size[1]}, expected 1280x720")
                 hashes.append(sha256(shot))
                 log("frame", f"t={t:g} -> {shot.name} ({shot.stat().st_size / 1024:.0f} KiB, std {stddev:.1f})")
             if len(set(hashes)) != len(hashes):
                 problems.append("key frames are not all distinct")
+
+            # A second fresh page replays the exact same time sequence: this is the
+            # determinism contract that a rerun of the frame extractor must satisfy.
+            capture_context.close()
+            replay_context, replay_page = fresh_page()
+            for t, expected in zip(times, hashes):
+                replay_page.evaluate("t => window.renderAt(t)", t)
+                replay = check_dir / f"replay-t{t:04.1f}.png"
+                replay_page.screenshot(path=str(replay))
+                if sha256(replay) != expected:
+                    problems.append(f"t={t:g}: fresh replay differs from the first extraction")
+                with Image.open(replay) as image:
+                    if image.size != (1280, 720):
+                        problems.append(f"t={t:g} replay: frame is {image.size[0]}x{image.size[1]}, expected 1280x720")
+            replay_context.close()
             if console:
                 problems += [f"browser console {line}" for line in console]
 
@@ -372,7 +406,7 @@ def check_page(storyboard: dict, spice: dict) -> None:
                 for problem in problems:
                     log("BAD", problem)
                 fail(f"{len(problems)} page/layout problems")
-            log("page", f"layout, readouts and {len(hashes)} distinct frames verified")
+            log("page", f"layout, readouts, {len(hashes)} distinct 1280x720 frames; fresh replay pixel-identical")
             log("spice", f"tau={spice['tau_fit_ms']} ms  v15={spice['vout_15ms']} V  adc15={spice['adc_15ms']}")
             browser.close()
     finally:
