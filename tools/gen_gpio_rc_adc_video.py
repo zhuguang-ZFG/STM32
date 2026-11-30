@@ -360,6 +360,8 @@ def check_page(storyboard: dict, spice: dict) -> None:
                 problems.append(f"t=0.1: GPIO trace should be hidden before the step, got opacity {zero['gpioOpacity']!r}")
             page.evaluate("t => window.renderAt(t)", 1.8)
             immediate = page.evaluate(LAYOUT_JS)
+            if immediate["gpioOpacity"] != "1":
+                problems.append(f"t=1.8: GPIO trace should be visible after the step, got opacity {immediate['gpioOpacity']!r}")
             if immediate["adc"] != "0":
                 problems.append(f"t=1.8: immediate sample should read 0, got {immediate['adc']!r}")
             if "立即采样" not in immediate["adcNote"]:
