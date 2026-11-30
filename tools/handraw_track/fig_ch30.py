@@ -19,7 +19,7 @@ def pwm_math():
         f.htext(120, y + 58, name, size=27, color=BLUE_D, weight="bold")
         f.htext(480, y + 58, val, size=27, color=INK, anchor="middle",
                 weight="bold")
-        f.text(760, y + 58, note, size=23, color=MUTED)
+        f.text(760, y + 58, note, size=19, color=MUTED)
         y += 116
     f.multi(90, 634, [
         "为什么 20 kHz：高于可闻频段 · 远低于 TB6612 上限 100 kHz · ARR 仍在 16 位内",

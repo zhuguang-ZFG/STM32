@@ -37,11 +37,13 @@ def rpm_formula():
     f.rect(80, 140, 992, 90, color=GREEN_D, fill=WHITE, r=8)
     f.htext(W / 2, 196, "rpm_raw = 60 × Δ / (CPR × Δt)        Δt = 10 ms",
             size=30, color=INK, anchor="middle", weight="bold")
-    f.rect(80, 260, 992, 130, color=BLUE_D, fill=WHITE, r=8)
-    f.htext(120, 306, "代例：Δ=11, CPR=440, Δt=0.01 s", size=26, color=BLUE_D,
+    f.rect(80, 260, 992, 144, color=BLUE_D, fill=WHITE, r=8)
+    f.htext(120, 302, "代例：Δ=11, CPR=440, Δt=0.01 s", size=26, color=BLUE_D,
             weight="bold")
-    f.multi(120, 348, ["60×11/(440×0.01) = 150 rpm；回验：150 rpm = 2.5 转/s → 0.025 转 × 440 = 11 ✓"],
-            size=24, color=INK, lh=34)
+    f.multi(120, 348, [
+        "60×11/(440×0.01) = 150 rpm",
+        "回验：150 rpm = 2.5 转/s → 0.025 转 × 440 = 11 ✓",
+    ], size=24, color=INK, lh=34, halo=False)
     f.rect(80, 430, 992, 130, color=AMBER_STROKE, fill=WHITE, r=8)
     f.htext(120, 476, "量化下限：rpm_quant = 60/(440×0.01) ≈ 13.6 rpm",
             size=26, color=AMBER_STROKE, weight="bold")
@@ -60,24 +62,28 @@ def wrap_triage():
             title_color=RED)
     f.rect(80, 140, 600, 250, color=BLUE_D, fill=WHITE, r=10)
     f.htext(120, 188, "16 位回绕消歧", size=28, color=BLUE_D, weight="bold")
-    f.multi(120, 236, [
+    f.multi(120, 226, [
         "样本 65530 与 100 的有符号增量：",
-        "(100 − 65530 + 32768) mod 65536 − 32768 = +6",
+        "(100 − 65530 + 32768)",
+        "mod 65536 − 32768 = +106",
         "不是 −65430 —— 差值解释进 ±32767 区间",
         "判据：真实 |Δ| < 32768/2",
-    ], size=23, color=INK, lh=36)
+    ], size=23, color=INK, lh=32)
     f.rect(720, 140, 352, 250, color=GREEN_D, fill=WHITE, r=10)
     f.htext(896, 188, "余量核验", size=28, color=GREEN_D, anchor="middle",
             weight="bold")
-    f.multi(748, 236, ["上限 600 rpm = 10 转/s", "10 ms 窗最多 4400 计数", "≪ 32768，消歧安全"],
+    f.multi(748, 236, ["上限 600 rpm = 10 转/s",
+                       "10 ms 窗最多 44 计数",
+                       "≪ 32768，消歧安全"],
             size=23, color=INK, lh=36)
     f.rect(80, 440, 992, 170, color=RED, fill=WHITE, r=10)
     f.htext(120, 488, "「零计数」不能单独证明断线", size=27, color=RED,
             weight="bold")
-    f.multi(120, 532, [
+    f.multi(120, 524, [
         "电机静止 ⇔ 窗内无计数；断线 ⇔ 也无计数 —— 两者同表象",
-        "区分证据：手转轴看遥测 Δ 与 CNT 是否变化；示波器看 A/B 波形是否消失",
-    ], size=24, color=INK, lh=38)
+        "区分证据：手转轴看遥测 Δ 与 CNT 是否变化；",
+        "示波器看 A/B 波形是否消失",
+    ], size=24, color=INK, lh=34)
     f.multi(90, 660, ["换编码器 / 提速上限 → 消歧判据必须重算"],
             size=25, color=MUTED, lh=38)
     return f

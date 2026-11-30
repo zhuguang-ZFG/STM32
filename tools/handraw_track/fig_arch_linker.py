@@ -44,8 +44,8 @@ def linker_map():
     for name, note, c in rooms:
         _room(f, fx + 18, by, fw - 36, 88, name, note, c)
         by += 96
-    f.text(fx + 18, fy + fh - 20, "收尾：_sidata 指向这里的初值副本",
-           size=18, color=MUTED)
+    f.text(fx + 18, fy + fh + 32, "收尾：_sidata 指向这里的初值副本",
+           size=18, color=MUTED, halo=False)
 
     # ram region
     sx, sy, sw, sh = 676, 242, 420, 380
@@ -73,10 +73,10 @@ def linker_map():
            anchor="middle")
 
     # bottom
-    f.htext(576, 690, "MEMORY 圈地，SECTIONS 分房；AT> 给 .data 第二个住址。",
+    f.htext(576, 710, "MEMORY 圈地，SECTIONS 分房；AT> 给 .data 第二个住址。",
             size=25, color=AMBER_STROKE, anchor="middle", weight="bold",
             hl=True, hl_fill=AMBER_FILL)
-    f.text(576, 734,
+    f.text(576, 754,
            "少一句 KEEP，向量表会被 --gc-sections 收走；ld 不报错，固件一上电就死。",
            size=20, color=RED, anchor="middle")
     return f

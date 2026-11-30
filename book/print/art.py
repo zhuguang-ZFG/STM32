@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 
 ACCENT = "#0e6e5c"
@@ -162,106 +163,9 @@ def cover_art() -> str:
 
 
 def part_art(part_id: str) -> str:
-    """按分部 id 返回主题小插画（空字符串表示没有配图的 fallback）。"""
-    if part_id == "pc":
-        items = [
-            f'<text x="18" y="70" font-family="monospace" font-size="44" fill="{ACCENT}">{{ }}</text>',
-            f'<rect x="92" y="30" width="112" height="20" rx="3" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>',
-            f'<rect x="92" y="58" width="112" height="20" rx="3" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>',
-            f'<rect x="92" y="86" width="112" height="20" rx="3" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>',
-            f'<path d="M150 116 V96" stroke="{WARM}" stroke-width="2.4"/>',
-            f'<path d="M144 104 L150 96 L156 104" fill="none" stroke="{WARM}" stroke-width="2.4"/>',
-            f'<text x="100" y="46" font-family="monospace" font-size="11" fill="{INK}">0x2000</text>',
-            f'<text x="100" y="74" font-family="monospace" font-size="11" fill="{INK}">0x2004</text>',
-            f'<text x="100" y="102" font-family="monospace" font-size="11" fill="{INK}">0x2008</text>',
-        ]
-        return _hw_part("pc", items, "C 与指针", "14 26 194 94")
-    if part_id == "pb":
-        blocks = []
-        for i, label in enumerate(("预处理", "编译", "汇编", "链接")):
-            x = 14 + i * 56
-            blocks.append(f'<rect x="{x}" y="58" width="46" height="34" rx="4" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>')
-            blocks.append(f'<text x="{x+23}" y="79" text-anchor="middle" font-family="sans-serif" font-size="11" fill="{INK}">{label}</text>')
-            if i < 3:
-                blocks.append(f'<path d="M{x+48} 75 H{x+54}" stroke="{ACCENT}" stroke-width="2"/>')
-        blocks.append(f'<path d="M60 110 H180" stroke="{LIGHT}" stroke-width="2" stroke-dasharray="4 3"/>')
-        blocks.append(f'<rect x="96" y="122" width="48" height="22" rx="3" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>')
-        blocks.append(f'<text x="120" y="137" text-anchor="middle" font-family="monospace" font-size="11" fill="{INK}">.bin</text>')
-        return _hw_part("pb", blocks, "四步构建", "10 54 222 94")
-    if part_id == "ps":
-        txts: list[str] = []
-        cells = [_chip(84, 30, 72, 60, "F407", txts)]
-        for i in range(4):
-            cells.append(f'<rect x="{40+i*42}" y="116" width="34" height="20" rx="2" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.4"/>')
-            cells.append(f'<text x="{57+i*42}" y="130" text-anchor="middle" font-family="monospace" font-size="10" fill="{INK}">R{i}</text>')
-        return _hw_part("ps", cells + txts, "寄存器", "36 16 168 124")
-    if part_id == "pf":
-        # 就绪队列：优先级从高到低三条泳道，每条上挂任务块，右侧标优先级
-        bars = []
-        for i, (label, n) in enumerate((("高", 1), ("中", 2), ("低", 3))):
-            y = 36 + i * 34
-            bars.append(f'<text x="34" y="{y+14}" font-family="sans-serif" font-size="10" fill="{INK}">{label}</text>')
-            bars.append(f'<path d="M52 {y+10} H206" stroke="{LIGHT}" stroke-width="1.2" stroke-dasharray="3 3"/>')
-            for k in range(n):
-                x = 56 + k * 40
-                bars.append(f'<rect x="{x}" y="{y}" width="34" height="20" rx="3" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>')
-        bars.append(f'<path d="M24 32 V146 M18 140 L24 148 L30 140" fill="none" stroke="{WARM}" stroke-width="2"/>')
-        bars.append(f'<text x="130" y="150" text-anchor="middle" font-family="sans-serif" font-size="10" fill="{INK}">按优先级取下一个任务</text>')
-        return _hw_part("pf", bars, "就绪队列与优先级", "16 28 200 128")
-    if part_id == "pr":
-        parts = [
-            f'<circle cx="120" cy="44" r="12" fill="{SOFT}" stroke="{ACCENT}" stroke-width="2"/>',
-            f'<path d="M112 54 L60 108 M120 56 V108 M128 54 L180 108" fill="none" stroke="{ACCENT}" stroke-width="2"/>',
-        ]
-        for x in (60, 120, 180):
-            parts.append(f'<rect x="{x-22}" y="108" width="44" height="24" rx="4" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>')
-            parts.append(f'<text x="{x}" y="124" text-anchor="middle" font-family="sans-serif" font-size="11" fill="{INK}">线程</text>')
-        return _hw_part("pr", parts, "多线程", "34 28 172 108")
-    if part_id == "px":
-        # 同一个需求，两条实现路线：左 FreeRTOS、右 RT-Thread，中间一条分界
-        parts = [
-            f'<path d="M120 30 V128" stroke="{LIGHT}" stroke-width="1.4" stroke-dasharray="5 4"/>',
-            f'<rect x="30" y="34" width="62" height="24" rx="4" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>',
-            f'<rect x="148" y="34" width="62" height="24" rx="4" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>',
-            f'<text x="61" y="50" text-anchor="middle" font-family="sans-serif" font-size="10" fill="{INK}">FreeRTOS</text>',
-            f'<text x="179" y="50" text-anchor="middle" font-family="sans-serif" font-size="10" fill="{INK}">RT-Thread</text>',
-        ]
-        for i, label in enumerate(("任务模型", "IPC", "内存管理")):
-            y = 74 + i * 20
-            parts.append(f'<path d="M92 {y} H44 M148 {y} H196" stroke="{ACCENT}" stroke-width="1.2"/>')
-            parts.append(
-                f'<text x="120" y="{y+3.5}" text-anchor="middle" font-family="sans-serif" '
-                f'font-size="9" fill="{INK}">{label}</text>'
-            )
-        parts.append(f'<text x="120" y="140" text-anchor="middle" font-family="sans-serif" font-size="10" fill="{INK}">逐项对照与选型</text>')
-        return _hw_part("px", parts, "双 OS 逐项对照", "24 28 192 120")
-    if part_id == "pe":
-        # 波纹以芯片上方 (120,50) 为圆心向上展开；芯片尺寸与其它图一致（48×48）
-        txts: list[str] = []
-        parts = [_chip(96, 64, 48, 48, "S3", txts)]
-        for r in (13, 22, 31):
-            parts.append(
-                f'<path d="M{120-r} 50 A{r} {r} 0 0 1 {120+r} 50" '
-                f'fill="none" stroke="{ACCENT}" stroke-width="1.8"/>'
-            )
-        parts.append(f'<circle cx="120" cy="50" r="3.2" fill="{WARM}"/>')
-        parts.append(
-            f'<text x="120" y="136" text-anchor="middle" font-family="sans-serif" '
-            f'font-size="9.5" fill="{INK}">Wi-Fi / BLE 上网</text>'
-        )
-        # viewBox 宽高比与其它分部图保持一致（约 1.6:1），否则同一 CSS 宽度下这张会被放大
-        return _hw_part("pe", parts + txts, "无线连接", "40 14 160 128")
-    if part_id == "pg":
-        txts: list[str] = []
-        parts = [
-            _chip(30, 46, 56, 56, "F4", txts),
-            _chip(154, 46, 56, 56, "V1", txts),
-            f'<path d="M92 64 H148 M142 58 L150 64 L142 70" fill="none" stroke="{ACCENT}" stroke-width="2.2"/>',
-            f'<path d="M148 88 H92 M98 82 L90 88 L98 94" fill="none" stroke="{WARM}" stroke-width="2.2"/>',
-        ]
-        return _hw_part("pg", parts + txts, "双系对照", "16 32 208 84")
-    if part_id == "pl":
-        # 一条闭合回路：GPIO → 限流电阻 → LED → GND，引脚与导线真正相接
+    """按 manifest 分部 id 返回主题小插画（空字符串表示没有配图的 fallback）。"""
+    if part_id == "onramp":
+        # 上手：点亮 LED 的最小回路（复用既有分支）
         parts = [
             f'<path d="M34 112 H70" stroke="{ACCENT}" stroke-width="2"/>',
             f'<rect x="70" y="104" width="30" height="16" rx="2" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>',
@@ -275,8 +179,86 @@ def part_art(part_id: str) -> str:
             f'<text x="172" y="134" font-family="sans-serif" font-size="9" fill="{INK}">GND</text>',
             f'<path d="M132 92 L138 80 M146 96 L158 90 M126 90 L124 78" stroke="{WARM}" stroke-width="2"/>',
         ]
-        return _hw_part("pl", parts, "点亮 LED 的回路", "26 72 170 70")
-    if part_id == "pj":
+        return _hw_part("onramp", parts, "点亮 LED 的回路", "26 72 170 70")
+    if part_id == "v0":
+        blocks = []
+        for i, label in enumerate(("预处理", "编译", "汇编", "链接")):
+            x = 14 + i * 56
+            blocks.append(f'<rect x="{x}" y="58" width="46" height="34" rx="4" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>')
+            blocks.append(f'<text x="{x+23}" y="79" text-anchor="middle" font-family="sans-serif" font-size="11" fill="{INK}">{label}</text>')
+            if i < 3:
+                blocks.append(f'<path d="M{x+48} 75 H{x+54}" stroke="{ACCENT}" stroke-width="2"/>')
+        blocks.append(f'<path d="M60 110 H180" stroke="{LIGHT}" stroke-width="2" stroke-dasharray="4 3"/>')
+        blocks.append(f'<rect x="96" y="122" width="48" height="22" rx="3" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>')
+        blocks.append(f'<text x="120" y="137" text-anchor="middle" font-family="monospace" font-size="11" fill="{INK}">.bin</text>')
+        return _hw_part("v0", blocks, "四步构建", "10 54 222 94")
+    if part_id == "v1":
+        txts: list[str] = []
+        cells = [_chip(84, 30, 72, 60, "F407", txts)]
+        for i in range(4):
+            cells.append(f'<rect x="{40+i*42}" y="116" width="34" height="20" rx="2" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.4"/>')
+            cells.append(f'<text x="{57+i*42}" y="130" text-anchor="middle" font-family="monospace" font-size="10" fill="{INK}">R{i}</text>')
+        return _hw_part("v1", cells + txts, "寄存器", "36 16 168 124")
+    if part_id == "v2":
+        # 可靠性与故障：看门狗心跳、超时复位与现场证据
+        txts: list[str] = []
+        parts = [
+            _chip(30, 40, 44, 44, "MCU", txts),
+            f'<path d="M92 62 L104 62 L110 50 L116 74 L122 44 L128 68 L134 62 L144 62" fill="none" stroke="{ACCENT}" stroke-width="2"/>',
+            f'<rect x="152" y="52" width="54" height="20" rx="3" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>',
+            f'<text x="179" y="66" text-anchor="middle" font-family="sans-serif" font-size="10" fill="{INK}">复位脉冲</text>',
+            f'<path d="M142 62 H150" stroke="{WARM}" stroke-width="2.2"/>',
+            f'<path d="M30 98 H206" stroke="{LIGHT}" stroke-width="1.6" stroke-dasharray="4 3"/>',
+        ]
+        for x, lbl in ((60, "掉电"), (120, "看门狗超时"), (180, "留证据")):
+            parts.append(f'<path d="M{x} 94 V102" stroke="{INK}" stroke-width="1.6"/>')
+            parts.append(f'<text x="{x}" y="114" text-anchor="middle" font-family="sans-serif" font-size="10" fill="{INK}">{lbl}</text>')
+        return _hw_part("v2", parts + txts, "故障时间线", "16 24 208 100")
+    if part_id == "v3":
+        bars = []
+        for i, (label, n) in enumerate((("高", 1), ("中", 2), ("低", 3))):
+            y = 36 + i * 34
+            bars.append(f'<text x="34" y="{y+14}" font-family="sans-serif" font-size="10" fill="{INK}">{label}</text>')
+            bars.append(f'<path d="M52 {y+10} H206" stroke="{LIGHT}" stroke-width="1.2" stroke-dasharray="3 3"/>')
+            for k in range(n):
+                x = 56 + k * 40
+                bars.append(f'<rect x="{x}" y="{y}" width="34" height="20" rx="3" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>')
+        bars.append(f'<path d="M24 32 V146 M18 140 L24 148 L30 140" fill="none" stroke="{WARM}" stroke-width="2"/>')
+        bars.append(f'<text x="130" y="150" text-anchor="middle" font-family="sans-serif" font-size="10" fill="{INK}">按优先级取下一个任务</text>')
+        return _hw_part("v3", bars, "就绪队列与优先级", "16 28 200 128")
+    if part_id == "v4":
+        txts: list[str] = []
+        parts = [_chip(96, 64, 48, 48, "S3", txts)]
+        for r in (13, 22, 31):
+            parts.append(
+                f'<path d="M{120-r} 50 A{r} {r} 0 0 1 {120+r} 50" '
+                f'fill="none" stroke="{ACCENT}" stroke-width="1.8"/>'
+            )
+        parts.append(f'<circle cx="120" cy="50" r="3.2" fill="{WARM}"/>')
+        parts.append(
+            f'<text x="120" y="136" text-anchor="middle" font-family="sans-serif" '
+            f'font-size="9.5" fill="{INK}">Wi-Fi / BLE 上网</text>'
+        )
+        return _hw_part("v4", parts + txts, "无线连接", "40 14 160 128")
+    if part_id == "v5":
+        # 运动控制：PWM 占空比方波驱动电机，编码器计数回流
+        parts = [
+            f'<text x="30" y="34" font-family="sans-serif" font-size="10" fill="{INK}">PWM 占空比</text>',
+            f'<path d="M30 56 H150" stroke="{ACCENT}" stroke-width="1.6"/>',
+        ]
+        for i in range(3):
+            parts.append(f'<rect x="{36+i*36}" y="40" width="22" height="16" rx="2" fill="{SOFT}" stroke="{ACCENT}" stroke-width="1.6"/>')
+        parts.append(f'<path d="M150 48 H166" stroke="{WARM}" stroke-width="2.2"/>')
+        parts.append(f'<circle cx="196" cy="48" r="22" fill="{SOFT}" stroke="{ACCENT}" stroke-width="2"/>')
+        parts.append(f'<circle cx="196" cy="48" r="5" fill="{WARM}"/>')
+        for k in range(4):
+            a = math.radians(45 + k * 90)
+            x0, y0 = 196 + 22 * math.cos(a), 48 + 22 * math.sin(a)
+            x1, y1 = 196 + 29 * math.cos(a), 48 + 29 * math.sin(a)
+            parts.append(f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" stroke="{ACCENT}" stroke-width="2"/>')
+        parts.append(f'<text x="120" y="104" text-anchor="middle" font-family="sans-serif" font-size="10" fill="{INK}">编码器计数 → 速度闭环</text>')
+        return _hw_part("v5", parts, "PWM 与编码器闭环", "16 24 208 84")
+    if part_id == "v6":
         txts: list[str] = []
         parts = [
             _chip(24, 52, 48, 48, "F4", txts),
@@ -285,10 +267,9 @@ def part_art(part_id: str) -> str:
         ]
         for x in (96, 116, 136):
             parts.append(f'<circle cx="{x}" cy="76" r="4" fill="{WARM}"/>')
-        parts.append(f'<text x="120" y="126" text-anchor="middle" font-family="sans-serif" font-size="11" fill="{INK}">双板项目</text>')
-        return _hw_part("pj", parts + txts, "双板综合项目", "10 38 220 95")
-    if part_id == "pa":
-        # 人机结对：模型气泡（方角尖尾）给代码且埋雷，人气泡（圆角圆尾）回以对账勾
+        parts.append(f'<text x="120" y="126" text-anchor="middle" font-family="sans-serif" font-size="11" fill="{INK}">双板综合项目</text>')
+        return _hw_part("v6", parts + txts, "双板项目", "10 38 220 95")
+    if part_id == "v7":
         parts = [
             f'<path d="M28 26 H116 Q124 26 124 34 V66 Q124 74 116 74 H60 L44 88 L48 74 H28 Q20 74 20 66 V34 Q20 26 28 26 Z" fill="{SOFT}" stroke="{ACCENT}" stroke-width="2"/>',
             f'<path d="M34 42 h34 M34 52 h44 M34 62 h26" stroke="{ACCENT}" stroke-width="1.6"/>',
@@ -298,5 +279,5 @@ def part_art(part_id: str) -> str:
             f'<path d="M128 46 H140 M136 42 L142 46 L136 50" fill="none" stroke="{ACCENT}" stroke-width="1.8"/>',
             f'<path d="M140 58 H128 M132 54 L126 58 L132 62" fill="none" stroke="{ACCENT}" stroke-width="1.8"/>',
         ]
-        return _hw_part("pa", parts, "人机结对：模型给代码，人给对账", "16 22 208 70")
+        return _hw_part("v7", parts, "人机结对：模型给代码，人给对账", "16 22 208 70")
     return ""

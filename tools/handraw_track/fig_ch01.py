@@ -159,7 +159,8 @@ def boot_first_words():
             ["CubeMX / 代码把 PA13、PA14 配成普通 GPIO",
              "第 34 脚 SWDIO、第 37 脚 SWCLK 不再是调试口",
              "现象：烧一次后 No target connected",
-             "处理：BOOT0 拉高进系统存储器，擦除后改回 Serial Wire"],
+             "处理：BOOT0 拉高进系统存储器，",
+             "擦除后改回 Serial Wire"],
             size=18, color=INK, lh=30)
 
     # 出口二：BOOT0=1
@@ -170,7 +171,8 @@ def boot_first_words():
             ["取指落在系统存储器 0x1FFFF000",
              "不是 SRAM，也不是主闪存里的程序",
              "现象：程序还在，但就是没有被执行",
-             "处理：BOOT0 回 0 复位，或两只 BOOT 都拉高进 SRAM"],
+             "处理：BOOT0 回 0 复位，",
+             "或两只 BOOT 都拉高进 SRAM"],
             size=18, color=INK, lh=30)
 
     # ---- 底注 ----

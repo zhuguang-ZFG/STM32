@@ -105,6 +105,7 @@ class Fig:
         self.title = title
         self.title_color = title_color
         self.badge = badge
+        self._chrome_ready = False
         self.tag = tag
         self.grid = grid
 
@@ -561,7 +562,7 @@ class Fig:
                   color=color, sw=3.0)
 
     # -- text -----------------------------------------------------------
-    def text(self, x, y, s, size=26, color=INK, anchor="start", weight="normal",
+    def text(self, x, y, s, size: float = 26, color=INK, anchor="start", weight="normal",
              font=HAND, ls=None, halo=True, opacity=1.0, hand_min=HAND_MIN):
         if not str(s).strip():
             return  # empty spacer line: keep the row slot, emit no <text>
@@ -592,12 +593,12 @@ class Fig:
                         fill=hl_fill)
         self.text(x, y, s, size=size, color=color, anchor=anchor, weight=weight)
 
-    def multi(self, x, y, lines, size=26, color=INK, lh=None, anchor="start",
-              weight="normal"):
+    def multi(self, x, y, lines, size: float = 26, color=INK, lh=None, anchor="start",
+              weight="normal", halo=True):
         lh = lh or size * 1.42
         for i, ln in enumerate(lines):
             self.text(x, y + i * lh, ln, size=size, color=color,
-                      anchor=anchor, weight=weight)
+                      anchor=anchor, weight=weight, halo=halo)
 
     # -- chrome ---------------------------------------------------------
     def _accent_color(self):
@@ -612,6 +613,8 @@ class Fig:
     def chrome(self):
         """Paper, title, footer badge."""
         defs = ""
+        if self._chrome_ready:
+            return
         if self.grid:
             defs = (
                 '<defs><pattern id="dotgrid" width="24" height="24" '
@@ -670,7 +673,7 @@ class Fig:
             # hand underline: one heavy swash, one thin rider below
             tw = text_w(self.title, tsize) * 1.22
             y0 = 95
-            pts = [(W / 2 - tw / 2 + self.rng.uniform(-6, 6), y0)]
+            pts: list[tuple[float, float]] = [(W / 2 - tw / 2 + self.rng.uniform(-6, 6), y0)]
             for i in range(1, 7):
                 t = i / 6
                 pts.append((W / 2 - tw / 2 + tw * t,
@@ -689,6 +692,7 @@ class Fig:
                       amp=2.6, double=False, r=10)
             self.text(W / 2, by + 38, self.badge, size=30, color=MUTED,
                       anchor="middle", weight="bold", halo=False)
+        self._chrome_ready = True
 
     def svg(self) -> str:
         self.chrome()

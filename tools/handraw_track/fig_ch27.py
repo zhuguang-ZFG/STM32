@@ -210,13 +210,14 @@ def tls_prereqs():
     # ---- 上：四个前提门 ----
     f.text(84, 126, "TLS 客户端四个前提：缺一个，身份或保密就塌一角",
            size=22, color=MUTED)
-    gates = [(84, "受信 CA", "证书链要能验到根"),
-             (352, "主机名匹配", "set_hostname 一致"),
-             (620, "可靠随机数", "CTR_DRBG 真实熵源"),
-             (888, "可信时间", "证书有效期才判得了")]
-    for x, title, sub in gates:
+    gates = [(84, "受信 CA", ["证书链要能验到根"]),
+             (352, "主机名匹配", ["set_hostname", "一致"]),
+             (620, "可靠随机数", ["CTR_DRBG", "真实熵源"]),
+             (888, "可信时间", ["证书有效期", "才判得了"])]
+    for x, title, subs in gates:
         f.rect(x, 168, 180, 110, color=BLUE_D, fill=WHITE, sw=2.6)
-        f.multi(x + 14, 196, [title, sub], size=19, color=BLUE_D, weight="bold", lh=30)
+        f.text(x + 14, 196, title, size=19, color=BLUE_D, weight="bold")
+        f.multi(x + 14, 224, subs, size=19, color=BLUE_D, weight="bold", lh=24)
 
     # ---- 中：VERIFY_NONE 陷阱 ----
     f.rect(84, 320, 984, 170, color=RED, fill=WHITE, sw=2.6)
@@ -325,7 +326,8 @@ def at_offload():
     f.line(504, 300, 648, 300, color=BLUE_D, sw=3.4, amp=0.8)
     f.line(504, 336, 648, 336, color=BLUE_D, sw=3.4, amp=0.8)
     f.text(576, 284, "TX / RX", size=16, color=BLUE_D, anchor="middle", weight="bold")
-    f.text(576, 366, "没有「连接」只有字节", size=15, color=MUTED, anchor="middle")
+    f.multi(576, 420, ["没有「连接」", "只有字节"], size=15, color=MUTED,
+            anchor="middle", lh=22)
 
     boxes = [
         ("掉线检测", "靠 PINGREQ/应用心跳自己的超时，不是 UART 断线", BLUE_D),

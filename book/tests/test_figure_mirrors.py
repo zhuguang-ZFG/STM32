@@ -45,13 +45,15 @@ class MirrorGateTest(unittest.TestCase):
         self.staged = base / "staged"
         self.images = base / "images"
         self.arch = base / "arch"
-        for d in (self.handraw, self.staged, self.images, self.arch):
+        self.docs = base / "docs"
+        for d in (self.handraw, self.staged, self.images, self.arch, self.docs):
             d.mkdir()
         patches = [
             mock.patch.object(self.tool, "HANDRAW", self.handraw),
             mock.patch.object(self.tool, "STAGED", self.staged),
             mock.patch.object(self.tool, "IMAGES", self.images),
             mock.patch.object(self.tool, "ARCH", self.arch),
+            mock.patch.object(self.tool, "DOCS", self.docs),
         ]
         for p in patches:
             p.start()
@@ -74,6 +76,36 @@ class MirrorGateTest(unittest.TestCase):
         self.assertEqual(self.tool.mirror_drift(), [])
         self.assertEqual((self.images / "alpha.png").read_bytes(), b"new-render")
 
+    def test_missing_referenced_target_is_drift_and_repair_creates_it(self):
+        self._write(self.handraw / "alpha.png", b"new-render")
+        self._write(self.docs / "chapter.md", b"![alpha](/images/alpha.png)")
+        target = self.images / "alpha.png"
+        self.assertEqual(self.tool.mirrored_plates(),
+                         {target: self.handraw / "alpha.png"})
+        self.assertEqual(self.tool.mirror_drift(), [target])
+        self.assertEqual(self.tool.sync_mirrors(), [target])
+        self.assertEqual(target.read_bytes(), b"new-render")
+        self.assertEqual(self.tool.mirror_drift(), [])
+
+    def test_missing_referenced_parent_directory_is_restored(self):
+        self.images.rmdir()
+        self._write(self.handraw / "alpha.png", b"new-render")
+        self._write(self.docs / "chapter.md", b"![alpha](/images/alpha.png)")
+        target = self.images / "alpha.png"
+        self.assertEqual(self.tool.mirror_drift(), [target])
+        self.assertEqual(self.tool.sync_mirrors(), [target])
+        self.assertEqual(target.read_bytes(), b"new-render")
+        self.assertEqual(self.tool.mirror_drift(), [])
+
+    def test_missing_arch_alias_target_is_restored(self):
+        self._write(self.handraw / "arch-cortex-m-4gb.png", b"gen")
+        self._write(self.docs / "chapter.md",
+                    b"![map](/arch/cortex-m-4gb-map.png)")
+        target = self.arch / "cortex-m-4gb-map.png"
+        self.assertEqual(self.tool.mirror_drift(), [target])
+        self.tool.sync_mirrors()
+        self.assertEqual(target.read_bytes(), b"gen")
+
     def test_arch_alias_follows_its_generator_name(self):
         self._write(self.handraw / "arch-cortex-m-4gb.png", b"gen")
         self._write(self.arch / "cortex-m-4gb-map.png", b"old")
@@ -87,6 +119,8 @@ class MirrorGateTest(unittest.TestCase):
         self._write(self.staged / "group" / "ch46-roadmap-gates.svg", b"<svg/>")
         self._write(self.handraw / "ch46-roadmap-gates.png", b"wrong-source")
         self._write(self.images / "ch46-roadmap-gates.png", b"staged-render")
+        self._write(self.docs / "chapter.md",
+                    b"![staged](/images/ch46-roadmap-gates.png)")
         self.assertEqual(self.tool.mirrored_plates(), {})
         self.assertEqual(self.tool.mirror_drift(), [])
 
