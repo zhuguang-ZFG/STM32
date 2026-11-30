@@ -43,6 +43,15 @@ class StagedPublishTests(unittest.TestCase):
         self.assertEqual((self.images / "beta.png").read_bytes(),
                          fake_render(Path("beta.svg")))
 
+    def test_publish_recreates_missing_target_directory(self):
+        images = self.images / "missing" / "images"
+        created, updated = P.publish(self.expected, images, fake_render)
+        self.assertEqual(created, ["alpha", "beta"])
+        self.assertEqual(updated, [])
+        for stem in self.expected:
+            self.assertEqual((images / f"{stem}.png").read_bytes(),
+                             fake_render(Path(f"{stem}.svg")))
+
     def test_publish_repairs_stale_bytes(self):
         (self.images / "alpha.png").write_bytes(b"outdated")
         (self.images / "beta.png").write_bytes(fake_render(Path("beta.svg")))

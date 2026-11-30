@@ -83,6 +83,15 @@ class HandrawChromeTests(unittest.TestCase):
             expected.random()
         self.assertEqual(fig.rng.getstate(), expected.getstate())
 
+    def test_svg_is_idempotent(self):
+        fig = Fig(seed="svg-idempotence", title="Test")
+        fig.text(20, 120, "body")
+        first = fig.svg()
+        body_len = len(fig.body)
+        second = fig.svg()
+        self.assertEqual(first, second)
+        self.assertEqual(len(fig.body), body_len)
+
 
 if __name__ == "__main__":
     unittest.main()

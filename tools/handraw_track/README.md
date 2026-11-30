@@ -111,6 +111,13 @@ PNG 已提交进 git，CI 与读者不需要这一步。
 - 标题：字号 50、压印偏移字 +3/+3（`INK` 0.16）双墨，下面一条重笔（4.2）
   加一条细骑线（1.5，`INK` 0.30）。
 
+- 语义分层与区域保护：连接线先画、白底节点后画，让节点填充天然遮住穿框线；
+  卡片正文默认保留 halo，但 halo 只能提高文字可读性，不能替代布局留白。
+  边框相邻文字必须用 Chromium `getBBox()` 测真实字形边界，距可见边框至少
+  6px；ROI 与手工去 halo 对照相等只能证明 halo 已移除，不能证明无碰撞。
+  本规则借鉴 `srt-whiteboard-animation` 的语义顺序与区域保护原则；本书技术图
+  仍保留文字、公式和寄存器标注，不套用其视频源图“无文字”约束。
+
 ## `docs/public/arch/` 与 `docs/public/images/` 的镜像发布
 
 `fig_arch_*.py` 只把 SVG/PNG 写在 `assets/illustrations/handraw/`；`docs/public/images/`
@@ -128,8 +135,8 @@ PNG 已提交进 git，CI 与读者不需要这一步。
   没有生成器源，保留原样，不要用 1152 px 的图冒充。注意 `publish_staged.py` 的
   镜像集与 orphan 提示只枚举 `docs/public/images/`，不涉及 `docs/public/arch/`，
   所以这四张不会被任何提示点到——查 arch 目录得自己比对。
-- 镜像检查只比对**已存在的**发布副本的字节；若某张 mirrors 目标被删掉，现在的
-  `--check` 不会报（`staged` 族有 `missing`，mirrors 没有）。
+- 镜像期望集合由正文 `/images/`、`/arch/` 引用与 handraw 源共同推导；缺失目标计入
+  漂移，普通运行会补建。现有但未引用的镜像仍继续同步，不改变历史发布行为。
 - `assets/illustrations/staged/` 只存 SVG 源，PNG 一律是产物、不入库：曾有一张
   遗留 PNG 留在那里，被当成源覆盖了一次正常的发布。要发布就跑 `publish_staged.py`。
 

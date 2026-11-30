@@ -37,13 +37,13 @@ def rpm_formula():
     f.rect(80, 140, 992, 90, color=GREEN_D, fill=WHITE, r=8)
     f.htext(W / 2, 196, "rpm_raw = 60 × Δ / (CPR × Δt)        Δt = 10 ms",
             size=30, color=INK, anchor="middle", weight="bold")
-    f.rect(80, 260, 992, 130, color=BLUE_D, fill=WHITE, r=8)
-    f.htext(120, 306, "代例：Δ=11, CPR=440, Δt=0.01 s", size=26, color=BLUE_D,
+    f.rect(80, 260, 992, 144, color=BLUE_D, fill=WHITE, r=8)
+    f.htext(120, 302, "代例：Δ=11, CPR=440, Δt=0.01 s", size=26, color=BLUE_D,
             weight="bold")
     f.multi(120, 348, [
         "60×11/(440×0.01) = 150 rpm",
         "回验：150 rpm = 2.5 转/s → 0.025 转 × 440 = 11 ✓",
-    ], size=24, color=INK, lh=34)
+    ], size=24, color=INK, lh=34, halo=False)
     f.rect(80, 430, 992, 130, color=AMBER_STROKE, fill=WHITE, r=8)
     f.htext(120, 476, "量化下限：rpm_quant = 60/(440×0.01) ≈ 13.6 rpm",
             size=26, color=AMBER_STROKE, weight="bold")

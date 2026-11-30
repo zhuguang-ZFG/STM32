@@ -241,13 +241,13 @@ def v0_build_map():
         (756, "RT-Thread", ["SConscript", "scons / scons -j4", "Kconfig → .config"], AMBER_STROKE),
     ]
     for x, name, lines, color in cards:
-        f.rect(x, 458, 310, 100, color=color, fill=WHITE, sw=2.2)
-        f.text(x + 18, 487, name, size=18, color=color, weight="bold")
-        f.multi(x + 18, 514, lines, size=15, color=INK, lh=20)
-    f.text(72, 584, "Kconfig 与构建系统正交：一个管“怎么编”，一个管“编什么”。", size=15, color=MUTED)
+        f.rect(x, 458, 310, 108, color=color, fill=WHITE, sw=2.2)
+        f.text(x + 18, 485, name, size=18, color=color, weight="bold")
+        f.multi(x + 18, 512, lines, size=15, color=INK, lh=20, halo=False)
+    f.text(72, 590, "Kconfig 与构建系统正交：一个管“怎么编”，一个管“编什么”。", size=15, color=MUTED)
 
     # ---- ③ SPL ----
-    f.text(72, 620, "③ SPL：时钟 → 默认值 → 字段 → GPIO_Init → 位段", size=21, color=AMBER_STROKE, weight="bold")
+    f.text(72, 626, "③ SPL：时钟 → 默认值 → 字段 → GPIO_Init → 位段", size=21, color=AMBER_STROKE, weight="bold")
     steps = [
         (72, "开时钟", "RCC_APB2PeriphClockCmd", BLUE_D),
         (272, "默认值", "GPIO_StructInit", GREEN_D),

@@ -482,11 +482,11 @@ def recover_ladder():
         f.circle(118, y + 50, 24, color=color, fill=WHITE, sw=2.4)
         f.text(118, y + 58, num, size=24, color=color, anchor="middle",
                weight="bold")
-        f.rect(170, y, 898, 100, color=color, fill=WHITE, sw=2.4)
-        f.text(194, y + 38, head, size=22, color=color, weight="bold")
-        f.multi(194, y + 70, lines, size=17, color=INK, lh=26)
-    for y in (284, 400, 516):
-        f.arrow(118, y, 118, y + 16, color=MUTED, bend=0, head=8)
+        f.rect(170, y, 898, 104, color=color, fill=WHITE, sw=2.4)
+        f.text(194, y + 34, head, size=22, color=color, weight="bold")
+        f.multi(194, y + 64, lines, size=17, color=INK, lh=24, halo=False)
+    for y in (288, 404, 520):
+        f.arrow(118, y, 118, y + 12, color=MUTED, bend=0, head=8)
 
     f.htext(84, 692, "顺序不能倒：电气前提 → 复位时序 → 引脚保留 → 启动配置",
             size=21, color=INK, weight="bold", hl=True)

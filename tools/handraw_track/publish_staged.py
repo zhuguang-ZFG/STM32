@@ -22,6 +22,7 @@ creates it.
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -34,11 +35,14 @@ STAGED = REPO / "assets" / "illustrations" / "staged"
 IMAGES = REPO / "docs" / "public" / "images"
 HANDRAW = REPO / "assets" / "illustrations" / "handraw"
 ARCH = REPO / "docs" / "public" / "arch"
+DOCS = REPO / "docs"
 
 # doc 引用名与生成器文件名不一致的落地点：目录名对齐了，文件名没有。
 # docs/v1-drivers/08-architecture-memory-clock.md 引用 /arch/cortex-m-4gb-map.png，
 # 生成器写的是 arch-cortex-m-4gb.png，按前缀批量复制必然漏掉它。
 ARCH_ALIASES = {"cortex-m-4gb-map": "cortex-m-4gb"}
+
+MIRROR_REF = re.compile(r"/(images|arch)/([A-Za-z0-9._-]+)\.png")
 
 MODULES = [
     "fig_v0", "fig_v1a", "fig_v1b", "fig_v1c",
@@ -61,25 +65,43 @@ def expected_plates(root: Path = STAGED) -> dict[str, Path]:
 
 def render_bytes(svg: Path) -> bytes:
     """Render one SVG to PNG bytes without leaving anything in the repo."""
+    return render_bytes_many([svg])[svg]
+
+
+def render_bytes_many(svgs: list[Path]) -> dict[Path, bytes]:
+    """Render a batch with one Chromium process, returning source -> PNG bytes."""
+    if not svgs:
+        return {}
     import render as R  # same directory as this script
 
     with tempfile.TemporaryDirectory() as td:
-        copy = Path(td) / svg.name
-        shutil.copy2(svg, copy)
-        R.render_all([str(copy)])
-        return copy.with_suffix(".png").read_bytes()
+        copies: list[tuple[Path, Path]] = []
+        for index, svg in enumerate(svgs):
+            copy = Path(td) / str(index) / svg.name
+            copy.parent.mkdir(parents=True)
+            shutil.copy2(svg, copy)
+            copies.append((svg, copy))
+        R.render_all([str(copy) for _, copy in copies])
+        return {svg: copy.with_suffix(".png").read_bytes()
+                for svg, copy in copies}
 
 
 def diff(expected: dict[str, Path], images: Path = IMAGES,
          render=render_bytes) -> tuple[list[str], list[str], list[str]]:
     """Return (missing, stale, orphan) against the published directory."""
     missing, stale = [], []
+    rendered = None
+    if render is render_bytes:
+        present = [svg for stem, svg in expected.items()
+                   if (images / f"{stem}.png").exists()]
+        rendered = render_bytes_many(present)
     for stem, svg in expected.items():
         target = images / f"{stem}.png"
         if not target.exists():
             missing.append(stem)
             continue
-        if render(svg) != target.read_bytes():
+        data = rendered[svg] if rendered is not None else render(svg)
+        if data != target.read_bytes():
             stale.append(stem)
     published = {p.stem for p in images.glob("*.png")}
     orphan = sorted(published - set(expected))
@@ -90,10 +112,13 @@ def publish(expected: dict[str, Path], images: Path = IMAGES,
             render=render_bytes) -> tuple[list[str], list[str]]:
     """Write every expected plate, creating targets that went missing."""
     created, updated = [], []
+    rendered = (render_bytes_many(list(expected.values()))
+                if render is render_bytes else None)
     for stem, svg in expected.items():
         target = images / f"{stem}.png"
-        data = render(svg)
+        data = rendered[svg] if rendered is not None else render(svg)
         if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
             created.append(stem)
         elif data != target.read_bytes():
@@ -114,15 +139,43 @@ def _rel(p: Path) -> str:
         return str(p)
 
 
+def referenced_mirrors() -> dict[Path, Path]:
+    """Mirror targets required by book prose: target -> handraw source.
+
+    Existing published files cannot define this set: a deleted target would
+    disappear from the contract and pass the gate. Markdown references do.
+    """
+    staged = {p.stem for p in STAGED.rglob("*.svg")}
+    out: dict[Path, Path] = {}
+    for md in DOCS.rglob("*.md"):
+        if "superpowers" in md.parts:
+            continue
+        text = md.read_text(encoding="utf-8", errors="ignore")
+        for kind, name in MIRROR_REF.findall(text):
+            if kind == "images":
+                if name in staged:
+                    continue
+                target = IMAGES / f"{name}.png"
+                src = HANDRAW / f"{name}.png"
+            else:
+                target = ARCH / f"{name}.png"
+                src = HANDRAW / f"arch-{name}.png"
+                if not src.exists() and name in ARCH_ALIASES:
+                    src = HANDRAW / f"arch-{ARCH_ALIASES[name]}.png"
+            if src.exists():
+                out[target] = src
+    return out
+
+
 def mirrored_plates() -> dict[Path, Path]:
-    """Published PNGs copied verbatim from the handraw tree: target -> source.
+    """Handraw-sourced published PNGs, including missing prose targets.
 
     These carry no staged SVG, so `diff()` used to skip them entirely and they
     drifted silently: 163 of them sat a commit behind, and the one doc-facing
     alias under docs/public/arch/ drifted the same way. Copy is byte-for-byte
     (verified against history: a matching source blob exists at the last sync).
     """
-    out: dict[Path, Path] = {}
+    out: dict[Path, Path] = referenced_mirrors()
     # A staged plate owns its published PNG: publish() renders it from the SVG,
     # so a same-stem handraw file must never claim it (staged PNGs in that tree
     # are stale artefacts; one was once copied over a fresh publish that way).
@@ -143,17 +196,18 @@ def mirrored_plates() -> dict[Path, Path]:
 
 
 def mirror_drift() -> list[Path]:
-    """Published copies that no longer match their handraw source."""
+    """Required or existing mirror copies that are missing or stale."""
     return sorted(t for t, s in mirrored_plates().items()
-                  if t.read_bytes() != s.read_bytes())
+                  if not t.exists() or t.read_bytes() != s.read_bytes())
 
 
 def sync_mirrors() -> list[Path]:
-    """Rewrite drifted handraw-sourced copies; return what was rewritten."""
+    """Create or rewrite handraw-sourced copies; return changed targets."""
     updated = []
     for target, src in sorted(mirrored_plates().items()):
         data = src.read_bytes()
-        if target.read_bytes() != data:
+        if not target.exists() or target.read_bytes() != data:
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
             updated.append(target)
     return updated
@@ -177,13 +231,13 @@ def main() -> int:
         mirrors = mirror_drift()
         print(f"checked {len(expected)} plate(s); "
               f"missing {len(missing)}, stale {len(stale)}; "
-              f"handraw mirrors stale {len(mirrors)}")
+              f"handraw mirrors drift {len(mirrors)}")
         if missing:
             print("missing:", missing[:10])
         if stale:
             print("stale:", stale[:10])
         if mirrors:
-            print("mirror stale:", [_rel(p) for p in mirrors[:10]])
+            print("mirror drift:", [_rel(p) for p in mirrors[:10]])
         covered = {t.stem for t in mirrored_plates()}
         orphan = [o for o in orphan if o not in covered]
         if orphan:

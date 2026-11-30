@@ -132,16 +132,16 @@ def filter_mask():
     f.text(84, 524, "位放对了，掩码才逐位比得起来", size=18, color=MUTED)
 
     # ---- 不左移的下场 ----
-    f.rect(84, 552, 980, 96, color=RED, fill=WHITE, sw=2.4)
+    f.rect(84, 552, 980, 108, color=RED, fill=WHITE, sw=2.4)
     f.text(104, 584, "不左移：位置全错，掩码一位都对不上", size=21, color=RED,
            weight="bold")
     f.multi(104, 616, ["总线上明明有帧，邮箱却一直是空的",
                        "本章写入：FilterIdHigh = 0x123 << 5，FilterMaskIdHigh = 0x7FF << 5"],
-            size=18, color=INK, lh=26)
+            size=18, color=INK, lh=26, halo=False)
 
-    f.htext(84, 690, "掩码定「哪些位必须一样」，左移定「ID 放哪」——两处都对，邮箱才有帧",
+    f.htext(84, 702, "掩码定「哪些位必须一样」，左移定「ID 放哪」——两处都对，邮箱才有帧",
             size=23, color=INK, weight="bold", hl=True)
-    f.text(84, 730, "例值 0x123 / 0x7FF 取自本章例程；图为匹配行为示意，未画全部 32 位位域。",
+    f.text(84, 742, "例值 0x123 / 0x7FF 取自本章例程；图为匹配行为示意，未画全部 32 位位域。",
            size=18, color=MUTED)
     return f
 
