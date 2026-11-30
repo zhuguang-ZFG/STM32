@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPIO → RC → ADC · 白板手绘版</title>
+  <style>
+    :root {
+      --paper: #F5EBD7;
+      --ink: #3b3a35;
+      --muted: #6f6a5d;
+      --cyan: #1f7fa8;
+      --amber: #b8791b;
+      --green: #2f8060;
+      --red: #b64b4b;
+      --rule: rgba(59, 58, 53, 0.22);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; }
+    body {
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(184, 121, 27, 0.06), transparent 30%),
+        radial-gradient(circle at 88% 82%, rgba(31, 127, 168, 0.05), transparent 34%),
+        repeating-linear-gradient(0deg, rgba(59, 58, 53, 0.018) 0 1px, transparent 1px 5px);
+    }
+    #app { position: relative; width: 1280px; height: 720px; overflow: hidden; }
+    #stage { position: absolute; inset: 0; width: 1280px; height: 720px; display: block; }
+    .topbar { position: absolute; left: 34px; right: 34px; top: 22px; height: 40px; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 17px; font-weight: 700; letter-spacing: 0.03em; }
+    .brand-mark { width: 27px; height: 27px; border: 1.6px solid var(--ink); border-radius: 7px; display: grid; place-items: center; font: 700 14px ui-monospace, monospace; transform: rotate(-2deg); }
+    .duration { font: 13px ui-monospace, "Cascadia Code", monospace; color: var(--muted); border: 1.5px solid var(--rule); border-radius: 999px; padding: 6px 12px; }
+    .steps { position: absolute; left: 50%; top: 26px; transform: translateX(-50%); display: flex; gap: 8px; }
+    .step { font-size: 12px; color: var(--muted); padding: 6px 12px; border: 1.5px solid transparent; border-radius: 999px; }
+    .step.active { color: var(--ink); border-color: var(--amber); background: rgba(184, 121, 27, 0.10); }
+    .headline { position: absolute; left: 36px; top: 76px; width: 720px; }
+    .kicker { color: var(--cyan); font-size: 12px; font-weight: 700; letter-spacing: 0.14em; margin-bottom: 6px; }
+    h1 { margin: 0; font-size: 31px; line-height: 1.24; letter-spacing: -0.01em; }
+    .readouts { position: absolute; right: 36px; top: 74px; width: 466px; display: flex; gap: 10px; }
+    .readout { flex: 1; border: 1.5px solid var(--rule); border-radius: 11px; padding: 8px 12px; background: rgba(255, 252, 244, 0.42); }
+    .readout-label { color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+    .readout-value { font: 700 22px ui-monospace, "Cascadia Code", monospace; color: var(--amber); }
+    .readout-value.green { color: var(--green); }
+    .readout-value.warn, .readout-note.warn { color: var(--red); }
+    .readout-note { color: var(--muted); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .takeaway { position: absolute; left: 34px; right: 34px; top: 548px; min-height: 64px; display: flex; align-items: center; gap: 16px; padding: 12px 18px; border: 1.5px solid rgba(47, 128, 96, 0.35); border-radius: 12px; background: rgba(47, 128, 96, 0.07); }
+    .takeaway-tag { flex: 0 0 auto; color: var(--green); font-size: 11px; font-weight: 700; letter-spacing: 0.10em; }
+    #takeaway-text { font-size: 19px; line-height: 1.35; font-weight: 600; }
+    .subtitle { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: 1112px; min-height: 48px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 9px 20px; border-radius: 10px; background: rgba(245, 235, 215, 0.80); border: 1.5px solid var(--rule); }
+    #subtitle-text { font-size: 23px; line-height: 1.3; font-weight: 600; }
+    .timecode { position: absolute; right: 34px; bottom: 2px; color: var(--muted); font: 11px ui-monospace, "Cascadia Code", monospace; }
+    body.capture .timecode { display: none; }
+    .element .ink { fill: none; stroke: var(--ink); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+    .element .color { fill: none; stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; }
+    #pen { pointer-events: none; }
+  </style>
+</head>
+<body>
+  <main id="app">
+    <svg id="stage" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" aria-label="GPIO 到 RC 到 ADC 的白板手绘示意">
+      <defs id="stage-defs"></defs>
+      <g id="art-layer"></g>
+      <g id="pen" visibility="hidden">
+        <path d="M 0 -15 L 5 -3 L 2 0 L -2 0 L -5 -3 Z" fill="#3b3a35" stroke="#3b3a35" stroke-width="1.2" stroke-linejoin="round" transform="rotate(24)"/>
+        <path d="M 0 0 L 1 9" stroke="#3b3a35" stroke-width="1.6" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <div class="topbar">
+      <div class="brand"><span class="brand-mark">RC</span><span>GPIO → RC → ADC</span></div>
+      <div class="duration">20 s · 30 fps · 白板手绘</div>
+    </div>
+    <div class="steps">
+      <span class="step active">① 数字电平</span>
+      <span class="step">② 时间常数</span>
+      <span class="step">③ 等待稳定</span>
+    </div>
+    <div class="headline">
+      <div class="kicker" id="kicker">从一个数字电平开始</div>
+      <h1 id="title">GPIO 拉高，电压却不会瞬间到位</h1>
+    </div>
+    <div class="readouts">
+      <div class="readout">
+        <div class="readout-label">RC 节点电压</div>
+        <div class="readout-value" id="voltage">0.000 V</div>
+        <div class="readout-note" id="voltage-note">等待 GPIO 拉高</div>
+      </div>
+      <div class="readout">
+        <div class="readout-label">12-bit ADC 读数</div>
+        <div class="readout-value green" id="adc">—</div>
+        <div class="readout-note" id="adc-note">Vref = 3.3 V</div>
+      </div>
+    </div>
+    <div class="takeaway">
+      <span class="takeaway-tag">要点</span>
+      <span id="takeaway-text">数字引脚输出高电平，外部模拟节点仍需充电。</span>
+    </div>
+    <div class="subtitle"><span id="subtitle-text">GPIO 拉高，ADC 还看不到。</span></div>
+    <div class="timecode" id="timecode">00:00 / 00:20</div>
+  </main>
+  <script src="data.js"></script>
+  <script src="whiteboard.js"></script>
+</body>
+</html>

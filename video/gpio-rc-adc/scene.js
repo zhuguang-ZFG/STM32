@@ -28,7 +28,7 @@ const CODE_SETTLED = Math.round((SETTLED_V / CIRCUIT.vcc) * FULL_SCALE);
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(canvas.clientWidth || 730, canvas.clientHeight || 358, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
