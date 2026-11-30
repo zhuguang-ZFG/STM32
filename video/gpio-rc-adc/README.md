@@ -1,6 +1,6 @@
 # GPIO → RC → ADC · 20 秒原理动画
 
-用 **ngspice 真实仿真数据** 驱动 **Three.js 三维电路**，逐帧渲染 1280×720 / 30 fps 的 20 秒中文讲解片。
+用 **ngspice 真实仿真数据** 驱动 **Three.js 三维电路**，以 1280×720 设计坐标逐帧渲染 20 秒中文讲解片；默认输出 720p，`--1080p` 输出 1920×1080 发布母版，`--whiteboard` 输出字幕驱动的白板手绘版本。
 
 ## 电路与数据边界
 
@@ -11,7 +11,7 @@
   - `V(10 ms) = 2.086 V`（63.2%）
   - `V(15 ms) = 2.564 V` → `3181`
   - `V(50 ms) ≈ 3.278 V`（5τ）→ `4067`
-- `data.js` 由生成器从 `response.csv` 写出，页面不内置手写曲线。
+- `data.js` 由生成器从 `response.csv` 写出：3D 页的曲线和读数由它驱动；白板页的 `ART` 线稿是示意图，仅数值读数与时间映射使用 SPICE 数据。
 
 ## 依赖
 
@@ -28,22 +28,40 @@
 ```bash
 npm install
 python tools/gen_gpio_rc_adc_video.py --check
+python tools/gen_gpio_rc_adc_video.py --check --1080p
+python tools/gen_gpio_rc_adc_video.py --check --whiteboard --1080p
 ```
 
-`--check` 只跑 ngspice、校验 τ/采样点、检查页面排版、7 个 1280×720 关键帧及同一时刻重渲染一致性，输出到 `.temp/gpio-rc-adc/check/`，不生成成片。
+`--check` 默认检查 7 个 1280×720 关键帧及同一时刻重渲染一致性；加 `--1080p` 时按 1920×1080 截图检查。白板模式额外校验 `whiteboard.json` 的语义分区、字幕关联、时间不重叠、未来区域零泄漏和结尾至少 500 ms 凝视；输出到 `.temp/gpio-rc-adc/check-whiteboard/`，不生成成片。
 
 ## 成片
 
 ```bash
-python tools/gen_gpio_rc_adc_video.py
+python tools/gen_gpio_rc_adc_video.py          # 1280×720
+python tools/gen_gpio_rc_adc_video.py --1080p  # 1920×1080 发布母版 + B站封面
+python tools/gen_gpio_rc_adc_video.py --whiteboard --1080p  # 白板手绘发布母版
 ```
 
 产物写到 `final-videos/gpio-rc-adc/`（Git 忽略）：
 
 - `gpio-rc-adc-20s.mp4` — 1280×720、30 fps、600 帧、H.264 + AAC
-- `gpio-rc-adc-20s.srt` — 五段字幕
-- `poster.png`、`contact-sheet.jpg`
-- `media-report.json` — 时长/帧数/编码核验、SPICE 校验点、配音实际语音、各产物 SHA-256
+- `gpio-rc-adc-20s-1080p.mp4` — 1920×1080、30 fps、600 帧、H.264 + AAC，目标视频码率 6 Mbps
+- `gpio-rc-adc-20s-whiteboard*.mp4` — 字幕驱动白板模式，可叠加 `--1080p`
+- `gpio-rc-adc-20s*.srt` — 五段字幕
+- `poster*.png`、`contact-sheet*.jpg`
+- `bilibili-cover.png`、`bilibili-cover-whiteboard.png` — 1146×717 专用封面，含“AI 配音”标识
+- `media-report*.json` — 时长/帧数/编码/码率核验、SPICE 校验点、配音实际语音、各产物 SHA-256
+
+## 白板模式
+
+白板模式参考 `srt-whiteboard-animation` 的工程约束，但保留本项目的 ngspice 数据、旁白和确定性渲染：
+
+- `whiteboard.json` 是唯一分区标注源：五个语义区域与五段字幕一一对应，含整数像素区域、开始/持续时间、保护区。
+- 每个区域只在自身时间窗内出现；允许掩码 = 区域减去后续区域和 `protectedRegions`，未开始区域不能提前露线。
+- 每个区域先连续 `ink` 走线，再以轮廓扫描 `color` 添彩；所有区域共享持久画布，已画内容不消失；笔杆标识为“小电讲电路”。
+- 结尾保留至少 500 ms 完整画面凝视；`window.renderAt(t)` 仍只由时间决定，便于逐帧渲染和回归检查。
+
+白板页源文件是 `whiteboard.html` / `whiteboard.js`，标注源是 `whiteboard.json`；3D 页 `index.html` / `scene.js` 继续保留。
 
 网页源本身可检查：启动任意静态服务器后打开 `video/gpio-rc-adc/index.html`（`?capture=1` 关闭自动播放）。页面通过 import map 从根 `node_modules/three/build/` 加载 Three.js。
 

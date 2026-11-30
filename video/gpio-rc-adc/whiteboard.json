@@ -1,0 +1,125 @@
+{
+  "sceneId": "gpio-rc-adc-whiteboard",
+  "canvas": { "width": 1280, "height": 720 },
+  "storyBasis": "GPIO 拉高后 RC 节点逐渐充电：τ=10 ms 时到 63.2%，15 ms 采样得 3181，50 ms 稳定得 4067，差 886 码。",
+  "sceneDurationMs": 20000,
+  "style": {
+    "paperColor": "#F5EBD7",
+    "inkColor": "#3b3a35",
+    "inkToColorRatio": [2, 1],
+    "colorFill": "contour-wipe",
+    "inkPath": "semantic-svg"
+  },
+  "elements": [
+    {
+      "id": "hook",
+      "label": "GPIO 拉高",
+      "sequence": 1,
+      "narrativeRole": "数字引脚已经输出高电平，但模拟节点还没有电荷，ADC 看不到变化",
+      "subtitle": "GPIO 拉高，ADC 还看不到。",
+      "type": "structure",
+      "region": { "x": 56, "y": 176, "width": 224, "height": 356 },
+      "reveal": {
+        "direction": "left_to_right",
+        "startMs": 250,
+        "durationMs": 2700,
+        "maskPaddingPx": 8,
+        "protectedRegions": []
+      },
+      "handPath": {
+        "start": [80, 210],
+        "end": [80, 500],
+        "easing": "easeInOut",
+        "points": [[80, 210], [168, 210], [168, 264], [250, 264], [250, 226], [80, 380], [80, 500]]
+      }
+    },
+    {
+      "id": "rc",
+      "label": "RC 充电网络",
+      "sequence": 2,
+      "narrativeRole": "电阻与电容构成充电通路，决定节点电压上升的快慢",
+      "subtitle": "充电快慢，由时间常数决定。",
+      "type": "structure",
+      "region": { "x": 296, "y": 176, "width": 224, "height": 356 },
+      "reveal": {
+        "direction": "left_to_right",
+        "startMs": 3950,
+        "durationMs": 2700,
+        "maskPaddingPx": 8,
+        "protectedRegions": []
+      },
+      "handPath": {
+        "start": [320, 300],
+        "end": [320, 400],
+        "easing": "easeInOut",
+        "points": [[320, 300], [340, 300], [408, 300], [440, 270], [460, 330], [496, 300], [496, 400], [320, 400]]
+      }
+    },
+    {
+      "id": "tau",
+      "label": "一个时间常数",
+      "sequence": 3,
+      "narrativeRole": "τ = R × C = 10 ms，曲线走到最终电压的 63.2%",
+      "subtitle": "时间常数等于 R 乘 C，这里是十毫秒。",
+      "type": "chart",
+      "region": { "x": 536, "y": 176, "width": 224, "height": 356 },
+      "reveal": {
+        "direction": "left_to_right",
+        "startMs": 7350,
+        "durationMs": 3000,
+        "maskPaddingPx": 8,
+        "protectedRegions": []
+      },
+      "handPath": {
+        "start": [560, 460],
+        "end": [740, 250],
+        "easing": "easeInOut",
+        "points": [[560, 460], [600, 452], [620, 320], [660, 320], [700, 270], [740, 250]]
+      }
+    },
+    {
+      "id": "sample",
+      "label": "15 ms 采样",
+      "sequence": 4,
+      "narrativeRole": "在 15 ms 处采样，曲线读数 2.564 V，对应 12 位 ADC 码 3181",
+      "subtitle": "十五毫秒，二点五六伏，读数三一八一。",
+      "type": "chart",
+      "region": { "x": 776, "y": 176, "width": 224, "height": 356 },
+      "reveal": {
+        "direction": "left_to_right",
+        "startMs": 11350,
+        "durationMs": 3300,
+        "maskPaddingPx": 8,
+        "protectedRegions": []
+      },
+      "handPath": {
+        "start": [860, 460],
+        "end": [960, 260],
+        "easing": "easeInOut",
+        "points": [[860, 460], [860, 330], [930, 330], [930, 360], [900, 290], [960, 260]]
+      }
+    },
+    {
+      "id": "settle",
+      "label": "50 ms 稳定",
+      "sequence": 5,
+      "narrativeRole": "约 5τ 时电压接近 3.278 V，稳定读数 4067，比 15 ms 高 886 码",
+      "subtitle": "等电压稳定再采样，结果才更可靠。",
+      "type": "chart",
+      "region": { "x": 1016, "y": 176, "width": 224, "height": 356 },
+      "reveal": {
+        "direction": "left_to_right",
+        "startMs": 15950,
+        "durationMs": 3000,
+        "maskPaddingPx": 8,
+        "protectedRegions": []
+      },
+      "handPath": {
+        "start": [1040, 330],
+        "end": [1216, 278],
+        "easing": "easeInOut",
+        "points": [[1040, 330], [1080, 300], [1160, 278], [1216, 278], [1130, 415], [1080, 415]]
+      }
+    }
+  ]
+}

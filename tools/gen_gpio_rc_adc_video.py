@@ -2,7 +2,8 @@
 """Render the 20 s GPIO -> RC -> ADC explainer from real ngspice data and a Three.js page.
 
     python tools/gen_gpio_rc_adc_video.py --check   # ngspice data + page/layout checks only
-    python tools/gen_gpio_rc_adc_video.py           # 600 frames + narration + MP4 + report
+    python tools/gen_gpio_rc_adc_video.py --1080p   # 1920x1080 publish master + Bilibili cover
+    python tools/gen_gpio_rc_adc_video.py --whiteboard --1080p  # semantic ink-to-color whiteboard master
 
 Sources live in video/gpio-rc-adc/. The generated data.js is written there so the page is
 inspectable; large media goes to final-videos/gpio-rc-adc/ (gitignored) and scratch to .temp/.
@@ -32,6 +33,10 @@ DEFAULT_VOICE = "zh-CN-XiaoxiaoNeural"
 SAPI_VOICE = "Microsoft Huihui Desktop"
 LAYOUT_TOL = 2.0
 CHART_MIN_FONT = 11.0
+CAPTURE_SCALE_1080P = 1.5
+PUBLISH_WIDTH = 1920
+PUBLISH_HEIGHT = 1080
+PUBLISH_BITRATE = "6M"
 
 
 def log(tag: str, message: str) -> None:
@@ -255,6 +260,7 @@ LAYOUT_JS = """() => {
     doc: {sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight},
     app: rect(document.querySelector('#app')),
     canvas: rect(document.querySelector('#scene')),
+    canvasBuffer: {w: document.querySelector('#scene').width, h: document.querySelector('#scene').height},
     panel: rect(panel),
     headline: rect(h1),
     hint: {sw: h1.scrollWidth, cw: h1.clientWidth},
@@ -288,6 +294,16 @@ def assert_layout(snapshot: dict, at: float) -> list[str]:
         problems.append(f"t={at:g}: page scrolls {snapshot['doc']['sw']}x{snapshot['doc']['sh']}")
     if abs(snapshot["canvas"]["w"] - 730) > 1 or abs(snapshot["canvas"]["h"] - 358) > 1:
         problems.append(f"t={at:g}: canvas is {snapshot['canvas']['w']}x{snapshot['canvas']['h']}")
+    expected_buffer = (
+        round(snapshot["canvas"]["w"] * snapshot["viewport"]["dpr"]),
+        round(snapshot["canvas"]["h"] * snapshot["viewport"]["dpr"]),
+    )
+    actual_buffer = (snapshot["canvasBuffer"]["w"], snapshot["canvasBuffer"]["h"])
+    if actual_buffer != expected_buffer:
+        problems.append(
+            f"t={at:g}: canvas backing buffer is {actual_buffer[0]}x{actual_buffer[1]}, "
+            f"expected {expected_buffer[0]}x{expected_buffer[1]} at dpr {snapshot['viewport']['dpr']:g}"
+        )
     if snapshot["hint"]["sw"] > snapshot["hint"]["cw"] + 1:
         problems.append(f"t={at:g}: title overflows its column ({snapshot['hint']['sw']} > {snapshot['hint']['cw']})")
     if snapshot["headline"]["b"] > panel["t"] + 2:
@@ -320,7 +336,7 @@ def _blank(path: Path) -> tuple[float, float]:
     return stat.mean[0], stat.stddev[0]
 
 
-def check_page(storyboard: dict, spice: dict) -> None:
+def check_page(storyboard: dict, spice: dict, scale: float = 1.0) -> None:
     from PIL import Image
     from playwright.sync_api import sync_playwright
 
@@ -331,7 +347,7 @@ def check_page(storyboard: dict, spice: dict) -> None:
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(args=["--enable-unsafe-swiftshader", "--force-color-profile=srgb"])
-            context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
+            context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=scale)
             page = context.new_page()
             console: list[str] = []
             page.on("console", lambda msg: console.append(f"{msg.type}: {msg.text}") if msg.type == "error" else None)
@@ -404,7 +420,7 @@ def check_page(storyboard: dict, spice: dict) -> None:
             times = (0.1, 1.8, 3.9, 5.4, 9.4, 15.0, 18.6)
 
             def fresh_page():
-                context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
+                context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=scale)
                 fresh = context.new_page()
                 fresh.on("pageerror", lambda exc: problems.append(f"fresh page pageerror: {exc}"))
                 fresh.add_init_script("window.__CAPTURE__ = true;")
@@ -425,8 +441,9 @@ def check_page(storyboard: dict, spice: dict) -> None:
                 if stddev < 8:
                     problems.append(f"t={t:g}: frame nearly blank (mean {mean:.1f}, std {stddev:.1f})")
                 with Image.open(shot) as image:
-                    if image.size != (1280, 720):
-                        problems.append(f"t={t:g}: frame is {image.size[0]}x{image.size[1]}, expected 1280x720")
+                    expected = (round(1280 * scale), round(720 * scale))
+                    if image.size != expected:
+                        problems.append(f"t={t:g}: frame is {image.size[0]}x{image.size[1]}, expected {expected[0]}x{expected[1]}")
                 hashes.append(sha256(shot))
                 log("frame", f"t={t:g} -> {shot.name} ({shot.stat().st_size / 1024:.0f} KiB, std {stddev:.1f})")
             if len(set(hashes)) != len(hashes):
@@ -443,8 +460,9 @@ def check_page(storyboard: dict, spice: dict) -> None:
                 if sha256(replay) != expected:
                     problems.append(f"t={t:g}: fresh replay differs from the first extraction")
                 with Image.open(replay) as image:
-                    if image.size != (1280, 720):
-                        problems.append(f"t={t:g} replay: frame is {image.size[0]}x{image.size[1]}, expected 1280x720")
+                    expected = (round(1280 * scale), round(720 * scale))
+                    if image.size != expected:
+                        problems.append(f"t={t:g} replay: frame is {image.size[0]}x{image.size[1]}, expected {expected[0]}x{expected[1]}")
             replay_context.close()
             if console:
                 problems += [f"browser console {line}" for line in console]
@@ -453,9 +471,197 @@ def check_page(storyboard: dict, spice: dict) -> None:
                 for problem in problems:
                     log("BAD", problem)
                 fail(f"{len(problems)} page/layout problems")
-            log("page", f"layout, readouts, {len(hashes)} distinct 1280x720 frames; fresh replay pixel-identical")
+            log("page", f"layout, readouts, {len(hashes)} distinct {round(1280 * scale)}x{round(720 * scale)} frames; fresh replay pixel-identical")
             log("spice", f"tau={spice['tau_fit_ms']} ms  v15={spice['vout_15ms']} V  adc15={spice['adc_15ms']}")
             browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+def load_whiteboard_annotation(storyboard: dict) -> dict:
+    path = SRC / "whiteboard.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"invalid whiteboard annotation: {exc}")
+    if data.get("canvas") != {"width": 1280, "height": 720}:
+        fail("whiteboard canvas must be 1280x720")
+    if data.get("sceneDurationMs") != 20000:
+        fail("whiteboard sceneDurationMs must be 20000")
+    cues = storyboard["cues"]
+    elements = data.get("elements", [])
+    if len(elements) != len(cues):
+        fail(f"whiteboard needs one element per cue, got {len(elements)} for {len(cues)} cues")
+    previous_end = 0
+    for index, element in enumerate(elements):
+        cue = cues[index]
+        if element.get("id") != cue["id"] or element.get("sequence") != index + 1:
+            fail(f"whiteboard element {index} must be sequence {index + 1} with id {cue['id']}")
+        if element.get("subtitle") != cue["subtitle"]:
+            fail(f"whiteboard element {cue['id']} subtitle must transcribe the cue")
+        region = element.get("region", {})
+        values = [region.get(key) for key in ("x", "y", "width", "height")]
+        if not all(isinstance(value, int) for value in values):
+            fail(f"whiteboard element {cue['id']} region must use integer pixels")
+        x, y, width, height = values
+        if x < 0 or y < 0 or width <= 0 or height <= 0 or x + width > 1280 or y + height > 720:
+            fail(f"whiteboard element {cue['id']} region is outside the canvas: {region}")
+        reveal = element.get("reveal", {})
+        start = reveal.get("startMs")
+        duration = reveal.get("durationMs")
+        if not isinstance(start, int) or not isinstance(duration, int) or duration <= 0:
+            fail(f"whiteboard element {cue['id']} reveal needs integer startMs/durationMs")
+        end = start + duration
+        if start < cue["start"] * 1000 or end > cue["end"] * 1000:
+            fail(f"whiteboard element {cue['id']} reveal {start}-{end} ms is outside its cue")
+        if start < previous_end:
+            fail(f"whiteboard element {cue['id']} overlaps the previous region in time")
+        previous_end = end
+        for protected in reveal.get("protectedRegions", []):
+            px, py = protected.get("x"), protected.get("y")
+            pw, ph = protected.get("width"), protected.get("height")
+            if not all(isinstance(value, int) for value in (px, py, pw, ph)):
+                fail(f"whiteboard element {cue['id']} protected region must use integer pixels")
+            if px < 0 or py < 0 or pw <= 0 or ph <= 0 or px + pw > 1280 or py + ph > 720:
+                fail(f"whiteboard element {cue['id']} protected region is outside the canvas")
+    if elements[0]["reveal"]["startMs"] < 100:
+        fail("whiteboard first frame must stay clean for at least 100 ms")
+    if data["sceneDurationMs"] - previous_end < 500:
+        fail("whiteboard must reserve at least 500 ms for the final full-image gaze")
+    log("whiteboard", f"annotation: {len(elements)} semantic regions, final gaze {data['sceneDurationMs'] - previous_end} ms")
+    return data
+
+
+WHITEBOARD_DOM_JS = """() => ({
+  title: document.querySelector('#title').textContent,
+  subtitle: document.querySelector('#subtitle-text').textContent,
+  voltage: document.querySelector('#voltage').textContent,
+  voltageNote: document.querySelector('#voltage-note').textContent,
+  adc: document.querySelector('#adc').textContent,
+  adcNote: document.querySelector('#adc-note').textContent,
+  adcWarn: document.querySelector('#adc').classList.contains('warn'),
+})"""
+
+
+def check_whiteboard_page(storyboard: dict, spice: dict, scale: float = 1.0) -> None:
+    from PIL import Image
+    from playwright.sync_api import sync_playwright
+
+    annotation = load_whiteboard_annotation(storyboard)
+    server, base = serve_root()
+    check_dir = WORK / "check-whiteboard"
+    shutil.rmtree(check_dir, ignore_errors=True)
+    check_dir.mkdir(parents=True, exist_ok=True)
+    problems: list[str] = []
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(args=["--enable-unsafe-swiftshader", "--force-color-profile=srgb"])
+
+            def fresh_page():
+                context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=scale)
+                page = context.new_page()
+                page.on("pageerror", lambda exc: problems.append(f"pageerror: {exc}"))
+                page.on("console", lambda msg: problems.append(f"console: {msg.text}") if msg.type == "error" else None)
+                page.add_init_script("window.__CAPTURE__ = true;")
+                page.goto(base + "/video/gpio-rc-adc/whiteboard.html?capture=1", wait_until="load")
+                page.wait_for_function("window.videoReady === true", timeout=45000)
+                return context, page
+
+            def snapshot(page, t: float) -> tuple[dict, dict]:
+                page.evaluate("t => window.renderAt(t)", t)
+                return page.evaluate("t => window.whiteboardDebug(t)", t), page.evaluate(WHITEBOARD_DOM_JS)
+
+            context, page = fresh_page()
+            info = page.evaluate("window.videoInfo")
+            if info != {"duration": 20.0, "fps": 30, "width": 1280, "height": 720}:
+                problems.append(f"window.videoInfo mismatch: {info}")
+            for cue in storyboard["cues"]:
+                t = cue["start"] + 0.35
+                debug, dom_state = snapshot(page, t)
+                expected_visible = [
+                    element["id"] for element in annotation["elements"]
+                    if element["reveal"]["startMs"] <= t * 1000
+                ]
+                if set(debug["visibleElements"]) != set(expected_visible):
+                    problems.append(f"t={t:g}: visible regions {debug['visibleElements']} != {expected_visible}")
+                if debug["activeElement"] != cue["id"]:
+                    problems.append(f"t={t:g}: active region {debug['activeElement']!r} != {cue['id']!r}")
+                if debug["futureLeaks"]:
+                    problems.append(f"t={t:g}: future region leak: {debug['futureLeaks']}")
+                if dom_state["title"] != cue["title"] or dom_state["subtitle"] != cue["subtitle"]:
+                    problems.append(f"t={t:g}: title/subtitle mismatch")
+
+            debug, _ = snapshot(page, 0.1)
+            if debug["visibleElements"]:
+                problems.append(f"t=0.1: first frame is not clean: {debug['visibleElements']}")
+            if debug["paperColor"].lower() not in ("#f5ebd7", "rgb(245, 235, 215)"):
+                problems.append(f"t=0.1: paper color is {debug['paperColor']!r}")
+            debug, immediate = snapshot(page, 1.8)
+            if immediate["adc"] != "0" or "立即采样" not in immediate["adcNote"] or not immediate["adcWarn"]:
+                problems.append(f"t=1.8: immediate-sample failure state missing: {immediate}")
+            if debug["penText"] != "小电讲电路" or not debug["pen"]["visible"]:
+                problems.append(f"t=1.8: creator pen branding missing: {debug}")
+            for t, phase, expected in ((0.925, "ink", 0.375), (2.41, "color", 0.4)):
+                debug, _ = snapshot(page, t)
+                if debug["pen"]["phase"] != phase or abs(debug["pen"]["progress"] - expected) > 1e-6:
+                    problems.append(
+                        f"t={t:g}: pen frontier {debug['pen']} does not match linear {phase} progress {expected}"
+                    )
+            _, early = snapshot(page, 3.9)
+            if not early["adc"].isdigit() or int(early["adc"]) <= 0 or "0 码" in early["adcNote"]:
+                problems.append(f"t=3.9: early charge state is inconsistent: {early}")
+            _, sample = snapshot(page, 15.0)
+            if sample["adc"] != "3181" or not sample["voltage"].startswith("2.56"):
+                problems.append(f"t=15: sample readout mismatch: {sample}")
+            _, nearly = snapshot(page, 18.15)
+            if "886" in nearly["adcNote"]:
+                problems.append(f"t=18.15: settled delta appears before 50 ms: {nearly}")
+            _, settled = snapshot(page, 18.6)
+            if settled["adc"] != "4067" or "886" not in settled["adcNote"] or settled["adcWarn"]:
+                problems.append(f"t=18.6: settled readout mismatch: {settled}")
+            debug, _ = snapshot(page, 19.8)
+            if not debug["finalGaze"] or debug["pen"]["visible"] or len(debug["visibleElements"]) != len(annotation["elements"]):
+                problems.append(f"t=19.8: final gaze invariant failed: {debug}")
+            context.close()
+
+            times = (0.1, 1.8, 3.9, 5.4, 9.4, 15.0, 18.6, 19.8)
+            capture_context, capture_page = fresh_page()
+            hashes = []
+            for t in times:
+                debug, _ = snapshot(capture_page, t)
+                if debug["futureLeaks"]:
+                    problems.append(f"t={t:g}: future region leak in capture: {debug['futureLeaks']}")
+                if debug["doc"]["sw"] > 1280 or debug["doc"]["sh"] > 720:
+                    problems.append(f"t={t:g}: whiteboard page scrolls {debug['doc']}")
+                shot = check_dir / f"t{t:04.1f}.png"
+                capture_page.screenshot(path=str(shot))
+                mean, stddev = _blank(shot)
+                if stddev < 8:
+                    problems.append(f"t={t:g}: frame nearly blank (mean {mean:.1f}, std {stddev:.1f})")
+                with Image.open(shot) as image:
+                    expected = (round(1280 * scale), round(720 * scale))
+                    if image.size != expected:
+                        problems.append(f"t={t:g}: frame is {image.size}, expected {expected}")
+                hashes.append(sha256(shot))
+            if len(set(hashes)) != len(hashes):
+                problems.append("whiteboard key frames are not all distinct")
+            capture_context.close()
+
+            replay_context, replay_page = fresh_page()
+            for t, expected in zip(times, hashes):
+                snapshot(replay_page, t)
+                replay = check_dir / f"replay-t{t:04.1f}.png"
+                replay_page.screenshot(path=str(replay))
+                if sha256(replay) != expected:
+                    problems.append(f"t={t:g}: fresh whiteboard replay differs")
+            replay_context.close()
+            browser.close()
+        if problems:
+            for problem in problems:
+                log("BAD", problem)
+            fail(f"{len(problems)} whiteboard problems")
+        log("page", f"whiteboard: {len(annotation['elements'])} semantic regions, no future leaks, {len(times)} distinct frames, final gaze verified")
+        log("spice", f"tau={spice['tau_fit_ms']} ms  v15={spice['vout_15ms']} V  adc15={spice['adc_15ms']}")
     finally:
         server.shutdown()
         server.server_close()
@@ -577,7 +783,7 @@ def mix_audio(duration: float, fitted: list[dict], dest: Path) -> None:
 # ---------------------------------------------------------------- frames / encode
 
 
-def render_frames(storyboard: dict, frame_dir: Path) -> int:
+def render_frames(storyboard: dict, frame_dir: Path, scale: float = 1.0, whiteboard: bool = False) -> int:
     from playwright.sync_api import sync_playwright
 
     server, base = serve_root()
@@ -587,13 +793,13 @@ def render_frames(storyboard: dict, frame_dir: Path) -> int:
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(args=["--enable-unsafe-swiftshader", "--force-color-profile=srgb"])
-            context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
+            context = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=scale)
             page = context.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
             page.add_init_script("window.__CAPTURE__ = true;")
-            page.goto(base + "/video/gpio-rc-adc/index.html?capture=1", wait_until="load")
+            page.goto(base + ("/video/gpio-rc-adc/whiteboard.html?capture=1" if whiteboard else "/video/gpio-rc-adc/index.html?capture=1"), wait_until="load")
             page.wait_for_function("window.videoReady === true", timeout=45000)
             for index in range(total):
                 page.evaluate("t => window.renderAt(t)", index / storyboard["fps"])
@@ -609,14 +815,20 @@ def render_frames(storyboard: dict, frame_dir: Path) -> int:
     return total
 
 
-def encode(storyboard: dict, frame_dir: Path, audio: Path, dest: Path) -> None:
+def encode(storyboard: dict, frame_dir: Path, audio: Path, dest: Path, publish: bool = False) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error",
         "-framerate", str(storyboard["fps"]), "-i", str(frame_dir / "%05d.png"),
         "-i", str(audio),
-        "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart",
+        "-c:v", "libx264", "-preset", "medium", "-pix_fmt", "yuv420p",
+    ]
+    if publish:
+        cmd += ["-b:v", PUBLISH_BITRATE, "-maxrate", "8M", "-bufsize", "12M"]
+    else:
+        cmd += ["-crf", "18"]
+    cmd += [
+        "-c:a", "aac", "-b:a", "192k" if publish else "128k", "-shortest", "-movflags", "+faststart",
         str(dest),
     ]
     run(cmd)
@@ -638,19 +850,165 @@ def write_srt(storyboard: dict, dest: Path) -> None:
     log("srt", f"{dest.name}: {len(storyboard['cues'])} cues")
 
 
-def extract_artifacts(storyboard: dict, mp4: Path, report_dir: Path) -> tuple[Path, Path]:
-    poster = report_dir / "poster.png"
+def extract_artifacts(storyboard: dict, mp4: Path, report_dir: Path, suffix: str = "") -> tuple[Path, Path]:
+    poster = report_dir / f"poster{suffix}.png"
     run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "13.6", "-i", str(mp4), "-frames:v", "1", str(poster)])
     mids = [int(round(cue.get("shot", (cue["start"] + cue["end"]) / 2) * storyboard["fps"])) for cue in storyboard["cues"]]
     selector = "+".join(f"eq(n\\,{frame})" for frame in mids)
-    sheet = report_dir / "contact-sheet.jpg"
+    sheet = report_dir / f"contact-sheet{suffix}.jpg"
     run([
         "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4),
         "-vf", f"select='{selector}',scale=384:216,tile={len(mids)}x1",
         "-frames:v", "1", "-q:v", "3", str(sheet),
     ])
-    log("artifacts", f"poster + contact sheet ({len(mids)} frames)")
+    log("artifacts", f"poster{suffix}.png + contact-sheet{suffix}.jpg ({len(mids)} frames)")
     return poster, sheet
+
+def _cover_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
+    from PIL import ImageFont
+
+    candidates = [
+        Path("C:/Windows/Fonts/msyhbd.ttc" if bold else "C:/Windows/Fonts/msyh.ttc"),
+        Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc" if bold else "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return ImageFont.truetype(str(candidate), size)
+    fail("cover font not found (Microsoft YaHei or Noto Sans CJK required)")
+
+
+def extract_cover(poster: Path, dest: Path) -> Path:
+
+
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+    width, height = 1146, 717
+    bg = (7, 17, 31)
+    cyan = (56, 189, 248)
+    amber = (251, 191, 36)
+    green = (52, 211, 153)
+    text = (238, 248, 255)
+    muted = (147, 169, 189)
+
+    font = _cover_font
+
+    image = Image.new("RGBA", (width, height), bg + (255,))
+    glow = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    glow_draw = ImageDraw.Draw(glow)
+    glow_draw.ellipse((700, -180, 1320, 440), fill=cyan + (34,))
+    glow_draw.ellipse((790, 330, 1280, 850), fill=amber + (24,))
+    image = Image.alpha_composite(image, glow.filter(ImageFilter.GaussianBlur(72))).convert("RGB")
+    draw = ImageDraw.Draw(image, "RGBA")
+    for x in range(0, width, 42):
+        draw.line((x, 0, x, height), fill=(148, 163, 184, 10), width=1)
+    for y in range(0, height, 42):
+        draw.line((0, y, width, y), fill=(148, 163, 184, 10), width=1)
+
+    draw.rounded_rectangle((54, 46, 316, 88), radius=21, fill=(56, 189, 248, 24), outline=(56, 189, 248, 110), width=1)
+    draw.text((74, 55), "STM32 · 20 秒原理动画", font=font(20, True), fill=cyan)
+    draw.rounded_rectangle((994, 46, 1092, 88), radius=21, fill=(52, 211, 153, 20), outline=(52, 211, 153, 100), width=1)
+    draw.text((1014, 55), "AI 配音", font=font(20, True), fill=green)
+
+    draw.text((58, 128), "GPIO 拉高", font=font(60, True), fill=text)
+    draw.text((58, 202), "ADC 却看不到", font=font(60, True), fill=text)
+    draw.text((60, 292), "为什么要等 5τ 再采样？", font=font(30), fill=muted)
+    draw.text((60, 360), "R 10 kΩ × C 1 µF", font=font(30, True), fill=amber)
+    draw.text((60, 404), "τ = 10 ms", font=font(38, True), fill=amber)
+    draw.line((60, 472, 488, 472), fill=(56, 189, 248, 70), width=2)
+    draw.text((60, 500), "15 ms  →  2.564 V  →  3181", font=font(25, True), fill=text)
+    draw.text((60, 544), "5τ      →  3.278 V  →  4067", font=font(25, True), fill=text)
+    draw.text((60, 642), "PB0  →  RC 节点  →  PA0 / ADC_IN0", font=font(21), fill=muted)
+    draw.line((528, 64, 528, 652), fill=(148, 163, 184, 45), width=1)
+
+    with Image.open(poster) as source:
+        source = source.convert("RGB")
+        scale = source.width / 1280
+        crop_box = (
+            round(28 * scale), round(172 * scale),
+            round((28 + 730) * scale), round((172 + 358) * scale),
+        )
+        circuit = source.crop(crop_box).resize((540, 265), Image.Resampling.LANCZOS)
+    mask = Image.new("L", circuit.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, circuit.width, circuit.height), radius=18, fill=255)
+    image.paste(circuit, (574, 142), mask)
+    draw.rounded_rectangle((574, 142, 1114, 407), radius=18, outline=(56, 189, 248, 95), width=2)
+    draw.text((586, 420), "充电不是瞬间完成的", font=font(22, True), fill=text)
+
+    left, top, chart_w, chart_h = 602, 486, 472, 122
+    draw.line((left, top, left, top + chart_h), fill=(147, 169, 189, 100), width=2)
+    draw.line((left, top + chart_h, left + chart_w, top + chart_h), fill=(147, 169, 189, 100), width=2)
+    points = []
+    for index in range(101):
+        ms = index / 2
+        volts = 3.3 * (1 - math.exp(-ms / 10))
+        points.append((left + ms / 50 * chart_w, top + chart_h - volts / 3.3 * chart_h))
+    draw.line(points, fill=amber, width=4, joint="curve")
+    for ms, label in ((15, "15 ms"), (50, "5τ")):
+        volts = 3.3 * (1 - math.exp(-ms / 10))
+        x = left + ms / 50 * chart_w
+        y = top + chart_h - volts / 3.3 * chart_h
+        draw.ellipse((x - 6, y - 6, x + 6, y + 6), fill=amber)
+        draw.text((x - 28, top + chart_h + 12), label, font=font(18, True), fill=muted)
+    draw.text((left, top - 30), "RC 节点电压", font=font(20, True), fill=muted)
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    image.convert("RGB").save(dest, format="PNG", optimize=True)
+    log("cover", f"wrote {dest.relative_to(ROOT)} ({dest.stat().st_size / 1024:.0f} KiB, 1146x717)")
+    return dest
+
+def extract_whiteboard_cover(poster: Path, dest: Path) -> Path:
+    from PIL import Image, ImageDraw, ImageFont
+
+    width, height = 1146, 717
+    paper = (245, 235, 215)
+    ink = (63, 58, 52)
+    muted = (110, 102, 90)
+    cyan = (38, 132, 150)
+    amber = (180, 120, 40)
+    green = (45, 125, 95)
+    image = Image.new("RGB", (width, height), paper)
+    draw = ImageDraw.Draw(image)
+    for x in range(0, width, 42):
+        draw.line((x, 0, x, height), fill=(225, 213, 193), width=1)
+    for y in range(0, height, 42):
+        draw.line((0, y, width, y), fill=(225, 213, 193), width=1)
+    draw.rounded_rectangle((54, 46, 300, 88), radius=21, fill=(232, 222, 201), outline=cyan, width=2)
+    draw.text((74, 55), "STM32 · 白板手绘", font=_cover_font(20, True), fill=cyan)
+    draw.rounded_rectangle((994, 46, 1092, 88), radius=21, fill=(232, 222, 201), outline=green, width=2)
+    draw.text((1014, 55), "AI 配音", font=_cover_font(20, True), fill=green)
+    draw.text((58, 128), "GPIO 拉高", font=_cover_font(60, True), fill=ink)
+    draw.text((58, 202), "ADC 却看不到", font=_cover_font(60, True), fill=ink)
+    draw.text((60, 292), "20 秒看懂为什么要等 5τ", font=_cover_font(28), fill=muted)
+    draw.text((60, 360), "R 10 kΩ × C 1 µF", font=_cover_font(30, True), fill=amber)
+    draw.text((60, 404), "τ = 10 ms", font=_cover_font(38, True), fill=amber)
+    draw.line((60, 472, 488, 472), fill=cyan, width=2)
+    draw.text((60, 500), "15 ms  →  2.564 V  →  3181", font=_cover_font(25, True), fill=ink)
+    draw.text((60, 544), "5τ      →  3.278 V  →  4067", font=_cover_font(25, True), fill=ink)
+    draw.text((60, 642), "连续笔迹 · ink → color · 字幕驱动", font=_cover_font(21), fill=muted)
+    draw.line((528, 64, 528, 652), fill=(190, 178, 158), width=2)
+
+    with Image.open(poster) as source:
+        source = source.convert("RGB")
+        target_ratio = 600 / 338
+        source_ratio = source.width / source.height
+        if source_ratio > target_ratio:
+            crop_w = round(source.height * target_ratio)
+            left = (source.width - crop_w) // 2
+            source = source.crop((left, 0, left + crop_w, source.height))
+        else:
+            crop_h = round(source.width / target_ratio)
+            top = (source.height - crop_h) // 2
+            source = source.crop((0, top, source.width, top + crop_h))
+        preview = source.resize((600, 338), Image.Resampling.LANCZOS)
+    mask = Image.new("L", preview.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, preview.width, preview.height), radius=18, fill=255)
+    image.paste(preview, (520, 150), mask)
+    draw.rounded_rectangle((520, 150, 1120, 488), radius=18, outline=cyan, width=2)
+    draw.text((542, 510), "未开始区域不露线，画完的区域保留。", font=_cover_font(22, True), fill=ink)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    image.save(dest, format="PNG", optimize=True)
+    log("cover", f"wrote {dest.relative_to(ROOT)} ({dest.stat().st_size / 1024:.0f} KiB, 1146x717)")
+    return dest
 
 
 def measure_loudness(path: Path) -> dict:
@@ -691,6 +1049,8 @@ def probe_media(path: Path) -> dict:
         "audio_channels": audio.get("channels") if audio else None,
         "audio_rate": int(audio["sample_rate"]) if audio else None,
         "size_bytes": int(data["format"]["size"]),
+        "video_bit_rate": int(video.get("bit_rate") or 0),
+        "audio_bit_rate": int(audio.get("bit_rate") or 0) if audio else None,
     }
 
 
@@ -701,13 +1061,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="validate ngspice data and page layout, then stop")
     parser.add_argument("--keep-frames", action="store_true", help="keep .temp/gpio-rc-adc/frames after encoding")
+    parser.add_argument("--1080p", dest="publish_1080p", action="store_true", help="render a 1920x1080, 6 Mbps publish master and Bilibili cover")
+    parser.add_argument("--whiteboard", action="store_true", help="render the semantic ink-to-color whiteboard mode")
     args = parser.parse_args()
 
     storyboard = load_storyboard()
     rows = run_ngspice()
     spice = validate_spice(storyboard, rows)
     data_path = write_data(storyboard, rows, spice)
-    check_page(storyboard, spice)
+    if args.whiteboard:
+        load_whiteboard_annotation(storyboard)
+        check_whiteboard_page(storyboard, spice, CAPTURE_SCALE_1080P if args.publish_1080p else 1.0)
+    else:
+        check_page(storyboard, spice, CAPTURE_SCALE_1080P if args.publish_1080p else 1.0)
     if args.check:
         log("done", "check mode: SPICE, layout, readouts and key frames all verified")
         return
@@ -721,19 +1087,23 @@ def main() -> None:
     soundtrack = WORK / "narration.wav"
     mix_audio(storyboard["duration"], fitted, soundtrack)
 
-    render_frames(storyboard, frame_dir)
-    mp4 = OUT / "gpio-rc-adc-20s.mp4"
-    encode(storyboard, frame_dir, soundtrack, mp4)
-    srt = OUT / "gpio-rc-adc-20s.srt"
+    render_frames(storyboard, frame_dir, CAPTURE_SCALE_1080P if args.publish_1080p else 1.0, whiteboard=args.whiteboard)
+    suffix = ("-whiteboard" if args.whiteboard else "") + ("-1080p" if args.publish_1080p else "")
+    stem = f"gpio-rc-adc-20s{suffix}"
+    mp4 = OUT / f"{stem}.mp4"
+    encode(storyboard, frame_dir, soundtrack, mp4, publish=args.publish_1080p)
+    srt = OUT / f"{stem}.srt"
     write_srt(storyboard, srt)
-    poster, sheet = extract_artifacts(storyboard, mp4, OUT)
-
+    poster, sheet = extract_artifacts(storyboard, mp4, OUT, suffix)
+    cover = extract_whiteboard_cover(poster, OUT / "bilibili-cover-whiteboard.png") if args.whiteboard else extract_cover(poster, OUT / "bilibili-cover.png")
     media = probe_media(mp4)
     loudness = measure_loudness(mp4)
     expected_frames = int(round(storyboard["duration"] * storyboard["fps"]))
+    expected_resolution = (PUBLISH_WIDTH, PUBLISH_HEIGHT) if args.publish_1080p else (1280, 720)
+    resolution_check = "resolution_1920x1080" if args.publish_1080p else "resolution_1280x720"
     checks = {
         "duration_20s": abs(media["duration_s"] - storyboard["duration"]) <= 0.05,
-        "resolution_1280x720": (media["width"], media["height"]) == (1280, 720),
+        resolution_check: (media["width"], media["height"]) == expected_resolution,
         "fps_30": media["fps"] in ("30/1", "30"),
         "frames_600": media["frames"] == expected_frames,
         "h264_aac": media["video_codec"] == "h264" and media["audio_codec"] == "aac",
@@ -750,6 +1120,15 @@ def main() -> None:
         "storyboard": "video/gpio-rc-adc/storyboard.json",
         "netlist": "video/gpio-rc-adc/netlist.cir",
         "data": "video/gpio-rc-adc/data.js",
+        "capture": {
+            "mode": "whiteboard" if args.whiteboard else "threejs",
+            "design_width": 1280,
+            "design_height": 720,
+            "device_scale_factor": CAPTURE_SCALE_1080P if args.publish_1080p else 1.0,
+            "output_width": expected_resolution[0],
+            "output_height": expected_resolution[1],
+            "target_video_bitrate": PUBLISH_BITRATE if args.publish_1080p else None,
+        },
         "spice": spice,
         "media": media,
         "loudness": loudness,
@@ -759,6 +1138,7 @@ def main() -> None:
             "data.js": sha256(data_path),
             "poster": sha256(poster),
             "contact_sheet": sha256(sheet),
+            "cover": sha256(cover),
         },
         "narration": {
             "voice": narration["voice"],
@@ -773,8 +1153,9 @@ def main() -> None:
         "checks": checks,
         "generated_by": "tools/gen_gpio_rc_adc_video.py",
     }
-    (OUT / "media-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    log("report", f"wrote {(OUT / 'media-report.json').relative_to(ROOT)}")
+    report_path = OUT / f"media-report{suffix}.json"
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    log("report", f"wrote {report_path.relative_to(ROOT)}")
 
     if not args.keep_frames:
         shutil.rmtree(frame_dir, ignore_errors=True)
