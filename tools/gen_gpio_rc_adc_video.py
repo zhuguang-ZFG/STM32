@@ -363,6 +363,12 @@ def check_page(storyboard: dict, spice: dict) -> None:
                 problems.append(f"t=1.8: failure note missing, got {immediate['adcNote']!r}")
             if not immediate["adcWarn"]:
                 problems.append("t=1.8: ADC readout is not marked as a failed sample")
+            page.evaluate("t => window.renderAt(t)", 18.15)
+            nearly = page.evaluate(LAYOUT_JS)
+            if "886" in nearly["adcNote"]:
+                problems.append(
+                    f"t=18.15: settled delta shown before 50 ms, got {nearly['adcNote']!r} (ADC {nearly['adc']!r})"
+                )
             page.evaluate("t => window.renderAt(t)", 18.6)
             settled = page.evaluate(LAYOUT_JS)
             if settled["adc"] != "4067":

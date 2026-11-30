@@ -430,7 +430,7 @@ function renderAt(tIn) {
     dom.adcNote.textContent = 'Vref = 3.3 V';
   } else if (sampleFail) {
     dom.adcNote.textContent = '立即采样：0 码（节点未充电）';
-  } else if (simMs >= 49) {
+  } else if (simMs >= CIRCUIT.settled_ms) {
     dom.adcNote.textContent = `比 15 ms 采样高 ${CODE_SETTLED - CODE_SAMPLE} 码`;
   } else if (simMs < 0.2) {
     dom.adcNote.textContent = '立即采样仍为 0 码';
