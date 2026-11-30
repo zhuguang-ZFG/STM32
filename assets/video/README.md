@@ -1,12 +1,44 @@
 # 讲解视频
 
-每条片子是同名的 `.mp4`、`.srt`、`.png`。画面是脚本画的，不是实拍。生成方式见 [assets/README.md](../README.md) 第六节。
+每条片子是同名的 `.mp4`、`.srt`、`.png`。画面是脚本画的，不是实拍。生成方式见 [assets/README.md](../README.md) 第七节。
 
 ## 正片 `ch00`–`ch28`
 
 文件名是 `ch{章号}-{slug}`，由 [tools/narration.py](../../tools/narration.py) 决定，例如 `ch00-learn`、`ch28-rtos-system`。
 
-标题和阅读顺序在 [docs/README.md](../../docs/README.md)。每一章正文里已经嵌了对应的播放器。
+**编号沿用合并前的公众号连载 00–28**；合并版书稿是 47 章（`ch00`–`ch46`），两者章号不一一对应。正文不再嵌入播放器，直接点开下表文件观看。
+
+| 文件 | 标题 |
+| --- | --- |
+| [ch00-learn.mp4](ch00-learn.mp4) | 如何学习 STM32 |
+| [ch01-env.mp4](ch01-env.mp4) | 开发环境搭建 |
+| [ch02-clock.mp4](ch02-clock.mp4) | 选型与时钟 |
+| [ch03-gpio.mp4](ch03-gpio.mp4) | GPIO 与 LED |
+| [ch04-nvic.mp4](ch04-nvic.mp4) | 中断与 NVIC |
+| [ch05-tim.mp4](ch05-tim.mp4) | 定时器与 PWM |
+| [ch06-uart.mp4](ch06-uart.mp4) | 串口 UART |
+| [ch07-i2c.mp4](ch07-i2c.mp4) | I2C 总线 |
+| [ch08-spi.mp4](ch08-spi.mp4) | SPI 总线 |
+| [ch09-adc.mp4](ch09-adc.mp4) | ADC 与 DAC |
+| [ch10-dma.mp4](ch10-dma.mp4) | DMA |
+| [ch11-rtc.mp4](ch11-rtc.mp4) | RTC 与看门狗 |
+| [ch12-iap.mp4](ch12-iap.mp4) | Flash 与 IAP |
+| [ch13-can.mp4](ch13-can.mp4) | CAN 总线 |
+| [ch14-usb.mp4](ch14-usb.mp4) | USB |
+| [ch15-rtos.mp4](ch15-rtos.mp4) | FreeRTOS 入门 |
+| [ch16-lp.mp4](ch16-lp.mp4) | 低功耗 |
+| [ch17-debug.mp4](ch17-debug.mp4) | 调试与优化 |
+| [ch18-faq.mp4](ch18-faq.mp4) | 常见问题 |
+| [ch19-projects.mp4](ch19-projects.mp4) | 项目实战 |
+| [ch20-refs.mp4](ch20-refs.mp4) | 资源与工具 |
+| [ch21-boards.mp4](ch21-boards.mp4) | 原理图与图鉴 |
+| [ch22-sim.mp4](ch22-sim.mp4) | 仿真实验 |
+| [ch23-g0-pins.mp4](ch23-g0-pins.mp4) | STM32G0 引脚 |
+| [ch24-l4-pins.mp4](ch24-l4-pins.mp4) | STM32L4 引脚 |
+| [ch25-h7-pins.mp4](ch25-h7-pins.mp4) | STM32H7 引脚 |
+| [ch26-spl.mp4](ch26-spl.mp4) | STM32F10x SPL |
+| [ch27-network.mp4](ch27-network.mp4) | 网络与协议栈 |
+| [ch28-rtos-system.mp4](ch28-rtos-system.mp4) | RTOS 系统架构 |
 
 ## 续集 `chs01`–`chs12`
 
