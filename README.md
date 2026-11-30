@@ -4,14 +4,14 @@
 
 **像查手册一样查知识，像看动画一样学原理。**
 
-面向中文学习者的 STM32 系统化知识库：**47 章**（上手卷 ch00 + 卷 0–7 的 ch01–46）+ 6 附录 · 正文引用 319 张站点图 · 16 个示例目录 · 4 份速查表
+面向中文学习者的 STM32 系统化知识库：**47 章**（上手卷 ch00 + 卷 0–7 的 ch01–46）+ 6 附录 · 正文引用 347 张站点图 · 16 个示例目录 · 4 份速查表
 
 [![docs](https://img.shields.io/badge/文档-47_章-60a5fa?style=flat-square)](docs/README.md)
 [![book](https://github.com/zhuguang-ZFG/STM32/actions/workflows/book.yml/badge.svg)](https://github.com/zhuguang-ZFG/STM32/actions/workflows/book.yml)
-[![site](https://img.shields.io/badge/站点图-319_张-22d3ee?style=flat-square)](docs/public/)
+[![site](https://img.shields.io/badge/站点图-347_张-22d3ee?style=flat-square)](docs/public/)
 [![illustrations](https://img.shields.io/badge/手绘概念图-80_张-c084fc?style=flat-square)](assets/illustrations/)
 [![boards](https://img.shields.io/badge/板卡与引脚图-10_张-fbbf24?style=flat-square)](assets/boards/)
-[![photos](https://img.shields.io/badge/CC0_实拍-2_张-10b981?style=flat-square)](assets/photos/)
+[![photos](https://img.shields.io/badge/第三方实拍-14_张-10b981?style=flat-square)](assets/photos/)
 [![gif](https://img.shields.io/badge/教学_GIF-24_个-f87171?style=flat-square)](assets/gif/)
 [![examples](https://img.shields.io/badge/示例目录-16_个-34d399?style=flat-square)](examples/)
 [![cheatsheets](https://img.shields.io/badge/速查表-4_份-a78bfa?style=flat-square)](cheatsheets/)
@@ -29,8 +29,8 @@
 
 > ### 两套图在哪
 >
-> 正文引用的 319 张图都在 `docs/public/`（`anim` 82 · `images` 150 · `figures` 63 · `arch` 24），由 `book/` 打包进 HTML / PDF / EPUB。
-> `assets/` 是合并前的素材库：68 张动画、80 张手绘概念图、48 张 GIF、10 张板卡与引脚图、5 张实拍。正文不读它，它供公众号与讲解片复用。
+> 正文引用的 347 张图都在 `docs/public/`（`anim` 81 · `images` 186 · `figures` 57 · `arch` 23），由 `book/` 打包进 HTML / PDF / EPUB。
+> `assets/` 是合并前的素材库：68 张动画、80 张手绘概念图、48 张 GIF、10 张板卡与引脚图、14 张实拍。正文不读它，它供公众号与讲解片复用。
 
 > ### 公众号连载版
 >
@@ -278,7 +278,7 @@ STM32/
 ## 素材是怎么来的（可复现）
 
 板卡图、引脚图和下面命令里的教学 GIF 用 Python 标准库就能重新生成。`assets/gif/*-zh.gif` 由 `tools/svg2gif.py` 从 SVG 采样，需要本机 Chrome 和 Pillow。
-`assets/photos/` 的五张第三方实拍不由脚本生成，来源页、处理方式与 SHA-256 记录在该目录的 README：
+`assets/photos/` 的 14 张第三方实拍不由脚本生成，来源页、许可、处理方式与 SHA-256 记录在该目录的 README：
 
 ```bash
 # 生成 SVG 动画（CSS/SMIL 动画，GitHub 页面直接播放）
@@ -320,8 +320,8 @@ sole development line = **`main`**。原合流规格 `stm32-book/BOOK_CLASSIC_CO
 ## 许可与声明
 
 - **代码**（`examples/`、`tools/`）采用 [MIT License](LICENSE)。
-- **文档与仓库原创图片**采用 **CC BY 4.0**；`assets/photos/` 中五张第三方实拍保持原许可（Nucleo-64 ×2 为 **CC0 1.0**，Blue Pill ×2 为 **CC BY-SA 4.0**，Blue Pill ×1 为 **MIT**）。转载/二次创作请按对应资产的来源记录署名。
-- SVG / GIF / 引脚图均为作者自绘或程序生成；`assets/photos/` 的两张 Nucleo-64 与两张 Blue Pill 实拍来自 Wikimedia Commons，一张 Blue Pill 实拍来自 GitHub `tardate/LittleArduinoProjects`，作者、原图页与处理记录见 [照片清单](assets/photos/README.md)。STM32、Nucleo、Discovery 等是 STMicroelectronics 的商标，本仓库仅用于学习交流，与 ST 官方无隶属关系。
+- **文档与仓库原创图片**采用 **CC BY 4.0**；`assets/photos/` 中 14 张第三方实拍保持原许可（Nucleo-64 ×2 为 **CC0 1.0**；其余板卡、仪器与器件的逐张许可与署名见 [照片清单](assets/photos/README.md)）。转载/二次创作请按对应资产的来源记录署名。
+- SVG / GIF / 引脚图均为作者自绘或程序生成；`assets/photos/` 的 14 张实拍来自 Wikimedia Commons 与 GitHub `tardate/LittleArduinoProjects`，作者、原图页与处理记录见 [照片清单](assets/photos/README.md)。STM32、Nucleo、Discovery 等是 STMicroelectronics 的商标，本仓库仅用于学习交流，与 ST 官方无隶属关系。
 
 ## Roadmap
 
