@@ -11,6 +11,7 @@ const CUES = DATA.cues;
 const SAMPLES = DATA.samples;           // { t: ms[], vin: V[], vout: V[] }
 const CIRCUIT = DATA.circuit;
 const CAPTURE = new URLSearchParams(location.search).has('capture');
+if (CAPTURE) document.body.classList.add('capture');
 
 const CYAN = 0x38bdf8;
 const AMBER = 0xfbbf24;
@@ -414,7 +415,7 @@ function renderAt(tIn) {
   dom.adcNote.classList.toggle('warn', sampleFail);
   dom.voltageNote.textContent = !stepOn
     ? '等待 GPIO 拉高'
-    : simMs < 0.2
+    : v < 0.0005
       ? 'PB0 已拉高，节点仍为 0 V'
       : simMs < 9.9
         ? `已充电 ${(ratio * 100).toFixed(1)}%`
@@ -426,14 +427,14 @@ function renderAt(tIn) {
               ? '15 ms 采样点 · 保持读数'
               : simMs < 49
                 ? `约 ${(simMs / CIRCUIT.tau_ms).toFixed(2)}τ · 继续充电`
-                : `≈ 5τ · ${(ratio * 100).toFixed(1)}% 稳定`;
+                : `≈ 5τ · ${(ratio * 100).toFixed(1)}% 接近稳定`;
   if (!stepOn) {
     dom.adcNote.textContent = 'Vref = 3.3 V';
   } else if (sampleFail) {
     dom.adcNote.textContent = '立即采样：0 码（节点未充电）';
   } else if (simMs >= CIRCUIT.settled_ms) {
     dom.adcNote.textContent = `比 15 ms 采样高 ${CODE_SETTLED - CODE_SAMPLE} 码`;
-  } else if (simMs < 0.2) {
+  } else if (code === 0) {
     dom.adcNote.textContent = '立即采样仍为 0 码';
   } else {
     dom.adcNote.textContent = `采样值 = V / ${CIRCUIT.vcc} × ${FULL_SCALE}`;
