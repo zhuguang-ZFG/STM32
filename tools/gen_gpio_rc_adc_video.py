@@ -28,6 +28,7 @@ import urllib.request
 import wave
 from functools import partial
 from pathlib import Path
+from urllib.parse import urlparse
 from xml.sax.saxutils import escape as xml_escape
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -757,7 +758,14 @@ async def edge_tts(text: str, dest: Path, voice: str, rate: str = "+0%", pitch: 
     raise RuntimeError(str(last))
 
 
-def azure_tts(text: str, dest: Path, voice: str, rate: str = "+0%", pitch: str = "+0Hz") -> None:
+def azure_tts(
+    text: str,
+    dest: Path,
+    voice: str,
+    rate: str = "+0%",
+    pitch: str = "+0Hz",
+    endpoint: str | None = None,
+) -> None:
     key = os.environ.get("AZURE_SPEECH_KEY", "").strip()
     region = os.environ.get("AZURE_SPEECH_REGION", "").strip()
     if not key:
@@ -771,7 +779,12 @@ def azure_tts(text: str, dest: Path, voice: str, rate: str = "+0%", pitch: str =
     for label, value, unit in (("rate", rate, "%"), ("pitch", pitch, "Hz")):
         if not re.fullmatch(rf"[+-]?\d+(?:\.\d+)?{unit}", value):
             fail(f"Azure {label} must look like +0{unit}: {value!r}")
-    endpoint = os.environ.get("AZURE_SPEECH_ENDPOINT", "").strip() or AZURE_TTS_ENDPOINT.format(region=region)
+    if endpoint is None:
+        endpoint = AZURE_TTS_ENDPOINT.format(region=region)
+    else:
+        parsed = urlparse(endpoint)
+        if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+            fail(f"Azure test endpoint must be loopback: {endpoint!r}")
     ssml = (
         '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="zh-CN">'
         f'<voice name="{voice}"><prosody rate="{rate}" pitch="{pitch}">{xml_escape(text)}</prosody></voice>'
@@ -809,7 +822,7 @@ def azure_tts(text: str, dest: Path, voice: str, rate: str = "+0%", pitch: str =
     raise RuntimeError(str(last))
 
 
-def synthesize_azure(storyboard: dict, audio_dir: Path) -> dict:
+def synthesize_azure(storyboard: dict, audio_dir: Path, endpoint: str | None = None) -> dict:
     voice = os.environ.get("GPIO_RC_TTS_VOICE", storyboard.get("voice", DEFAULT_VOICE))
     rate = os.environ.get("GPIO_RC_TTS_RATE", storyboard.get("tts_rate", "+0%"))
     pitch = os.environ.get("GPIO_RC_TTS_PITCH", storyboard.get("tts_pitch", "+0Hz"))
@@ -820,7 +833,7 @@ def synthesize_azure(storyboard: dict, audio_dir: Path) -> dict:
         dest.unlink(missing_ok=True)
         log("tts", f"{cue['id']}: {cue['say']}")
         try:
-            azure_tts(cue["say"], dest, voice, rate, pitch)
+            azure_tts(cue["say"], dest, voice, rate, pitch, endpoint)
         except Exception as exc:
             fail(f"Azure Speech failed for cue {cue['id']}: {exc}")
         clips.append({"cue": cue["id"], "path": dest, "say": cue["say"]})
