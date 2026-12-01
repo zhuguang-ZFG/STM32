@@ -818,6 +818,8 @@ def synthesize_from_files(storyboard: dict) -> dict:
         source = _find_narration_clip(directory, index, cue["id"])
         if source is None:
             fail(f"missing narration for cue {cue['id']}: expected {index:02d}-{cue['id']}.wav in {directory}")
+        if source.stat().st_size < 800:
+            fail(f"narration for cue {cue['id']} is empty: {source}")
         duration = probe_duration(source)
         if duration < 0.5:
             fail(f"narration for cue {cue['id']} is only {duration:.2f}s: {source}")
