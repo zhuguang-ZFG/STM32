@@ -32,6 +32,10 @@ OUT = ROOT / "final-videos" / "gpio-rc-adc"
 WORK = ROOT / ".temp" / "gpio-rc-adc"
 DEFAULT_VOICE = "zh-CN-XiaoxiaoNeural"
 SAPI_VOICE = "Microsoft Huihui Desktop"
+NARRATION_DIR = SRC / "narration"
+AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac")
+AI_VOICE_LABEL = "AI 配音"
+FILE_VOICE_LABEL = "授权配音"
 LAYOUT_TOL = 2.0
 CHART_MIN_FONT = 11.0
 CAPTURE_SCALE_1080P = 1.5
@@ -748,6 +752,11 @@ async def edge_tts(text: str, dest: Path, voice: str, rate: str = "+0%", pitch: 
 
 
 def synthesize(storyboard: dict, audio_dir: Path) -> dict:
+    engine = os.environ.get("GPIO_RC_TTS_ENGINE", storyboard.get("tts_engine", "edge")).strip().lower()
+    if engine in {"file", "files", "narration", "recording"}:
+        return synthesize_from_files(storyboard)
+    if engine not in {"edge", "sapi"}:
+        fail(f"unknown GPIO_RC_TTS_ENGINE={engine!r}; use edge, sapi, or files")
     voice = os.environ.get("GPIO_RC_TTS_VOICE", storyboard.get("voice", DEFAULT_VOICE))
     rate = os.environ.get("GPIO_RC_TTS_RATE", storyboard.get("tts_rate", "+0%"))
     pitch = os.environ.get("GPIO_RC_TTS_PITCH", storyboard.get("tts_pitch", "+0Hz"))
@@ -755,19 +764,33 @@ def synthesize(storyboard: dict, audio_dir: Path) -> dict:
     clips = []
     fallback_reason = None
     used_voice = voice
+    used_engine = engine
     for index, cue in enumerate(storyboard["cues"]):
         dest = audio_dir / f"{index:02d}.mp3"
         dest.unlink(missing_ok=True)
         log("tts", f"{cue['id']}: {cue['say']}")
-        try:
-            asyncio.run(edge_tts(cue["say"], dest, voice, rate, pitch))
-        except Exception as exc:
-            fallback_reason = f"edge-tts {voice} failed: {exc}"
+        if engine == "sapi":
             used_voice = SAPI_VOICE + " (SAPI)"
-            log("warn", fallback_reason + f" -> {SAPI_VOICE}")
             sapi_tts(cue["say"], dest)
+        else:
+            try:
+                asyncio.run(edge_tts(cue["say"], dest, voice, rate, pitch))
+            except Exception as exc:
+                fallback_reason = f"edge-tts {voice} failed: {exc}"
+                used_voice = SAPI_VOICE + " (SAPI)"
+                used_engine = "sapi"
+                log("warn", fallback_reason + f" -> {SAPI_VOICE}")
+                sapi_tts(cue["say"], dest)
         clips.append({"cue": cue["id"], "path": dest, "say": cue["say"]})
-    return {"voice": used_voice, "fallback": fallback_reason, "rate": rate, "pitch": pitch, "clips": clips}
+    return {
+        "voice": used_voice,
+        "fallback": fallback_reason,
+        "rate": rate,
+        "pitch": pitch,
+        "engine": used_engine,
+        "label": AI_VOICE_LABEL,
+        "clips": clips,
+    }
 
 
 def probe_duration(path: Path) -> float:
@@ -778,7 +801,42 @@ def probe_duration(path: Path) -> float:
     return float(result.stdout.strip())
 
 
+def _find_narration_clip(directory: Path, index: int, cue_id: str) -> Path | None:
+    for stem in (f"{index:02d}", f"{index:02d}-{cue_id}", f"{index:02d}_{cue_id}", cue_id):
+        for candidate in sorted(directory.glob(f"{stem}.*")):
+            if candidate.is_file() and candidate.suffix.lower() in AUDIO_SUFFIXES:
+                return candidate
+    return None
+
+
+def synthesize_from_files(storyboard: dict) -> dict:
+    directory = Path(os.environ.get("GPIO_RC_NARRATION_DIR", str(NARRATION_DIR))).expanduser()
+    if not directory.is_dir():
+        fail(f"narration directory not found: {directory} (set GPIO_RC_NARRATION_DIR)")
+    clips = []
+    for index, cue in enumerate(storyboard["cues"]):
+        source = _find_narration_clip(directory, index, cue["id"])
+        if source is None:
+            fail(f"missing narration for cue {cue['id']}: expected {index:02d}-{cue['id']}.wav in {directory}")
+        duration = probe_duration(source)
+        if duration < 0.5:
+            fail(f"narration for cue {cue['id']} is only {duration:.2f}s: {source}")
+        log("tts", f"{cue['id']}: {source.name} ({duration:.2f}s)")
+        clips.append({"cue": cue["id"], "path": source, "say": cue["say"]})
+    label = os.environ.get("GPIO_RC_NARRATION_LABEL", FILE_VOICE_LABEL).strip() or FILE_VOICE_LABEL
+    return {
+        "voice": "file narration",
+        "fallback": None,
+        "rate": "native",
+        "pitch": "native",
+        "engine": "files",
+        "label": label,
+        "clips": clips,
+    }
+
+
 def fit_and_place(storyboard: dict, narration: dict, audio_dir: Path) -> list[dict]:
+    audio_dir.mkdir(parents=True, exist_ok=True)
     fitted = []
     for index, (cue, clip) in enumerate(zip(storyboard["cues"], narration["clips"])):
         wav = audio_dir / f"{index:02d}.wav"
@@ -968,7 +1026,7 @@ def _cover_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     fail("cover font not found (Microsoft YaHei or Noto Sans CJK required)")
 
 
-def extract_cover(poster: Path, dest: Path) -> Path:
+def extract_cover(poster: Path, dest: Path, narration: str = AI_VOICE_LABEL) -> Path:
 
 
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -997,8 +1055,11 @@ def extract_cover(poster: Path, dest: Path) -> Path:
 
     draw.rounded_rectangle((54, 46, 316, 88), radius=21, fill=(56, 189, 248, 24), outline=(56, 189, 248, 110), width=1)
     draw.text((74, 55), "STM32 · 20 秒原理动画", font=font(20, True), fill=cyan)
-    draw.rounded_rectangle((994, 46, 1092, 88), radius=21, fill=(52, 211, 153, 20), outline=(52, 211, 153, 100), width=1)
-    draw.text((1014, 55), "AI 配音", font=font(20, True), fill=green)
+    badge_font = font(20, True)
+    badge_w = max(98, int(draw.textlength(narration, font=badge_font)) + 40)
+    badge_left = 1092 - badge_w
+    draw.rounded_rectangle((badge_left, 46, 1092, 88), radius=21, fill=(52, 211, 153, 20), outline=(52, 211, 153, 100), width=1)
+    draw.text((badge_left + 20, 55), narration, font=badge_font, fill=green)
 
     draw.text((58, 128), "GPIO 拉高", font=font(60, True), fill=text)
     draw.text((58, 202), "ADC 却看不到", font=font(60, True), fill=text)
@@ -1047,7 +1108,7 @@ def extract_cover(poster: Path, dest: Path) -> Path:
     log("cover", f"wrote {dest.relative_to(ROOT)} ({dest.stat().st_size / 1024:.0f} KiB, 1146x717)")
     return dest
 
-def extract_whiteboard_cover(poster: Path, dest: Path) -> Path:
+def extract_whiteboard_cover(poster: Path, dest: Path, duration: float = 20.0, narration: str = AI_VOICE_LABEL) -> Path:
     from PIL import Image, ImageDraw, ImageFont
 
     width, height = 1146, 717
@@ -1065,11 +1126,14 @@ def extract_whiteboard_cover(poster: Path, dest: Path) -> Path:
         draw.line((0, y, width, y), fill=(225, 213, 193), width=1)
     draw.rounded_rectangle((54, 46, 300, 88), radius=21, fill=(232, 222, 201), outline=cyan, width=2)
     draw.text((74, 55), "STM32 · 白板手绘", font=_cover_font(20, True), fill=cyan)
-    draw.rounded_rectangle((994, 46, 1092, 88), radius=21, fill=(232, 222, 201), outline=green, width=2)
-    draw.text((1014, 55), "AI 配音", font=_cover_font(20, True), fill=green)
+    badge_font = _cover_font(20, True)
+    badge_w = max(98, int(draw.textlength(narration, font=badge_font)) + 40)
+    badge_left = 1092 - badge_w
+    draw.rounded_rectangle((badge_left, 46, 1092, 88), radius=21, fill=(232, 222, 201), outline=green, width=2)
+    draw.text((badge_left + 20, 55), narration, font=badge_font, fill=green)
     draw.text((58, 128), "GPIO 拉高", font=_cover_font(60, True), fill=ink)
     draw.text((58, 202), "ADC 却看不到", font=_cover_font(60, True), fill=ink)
-    draw.text((60, 292), "20 秒看懂为什么要等 5τ", font=_cover_font(28), fill=muted)
+    draw.text((60, 292), f"{duration:g} 秒看懂为什么要等 5τ", font=_cover_font(28), fill=muted)
     draw.text((60, 360), "R 10 kΩ × C 1 µF", font=_cover_font(30, True), fill=amber)
     draw.text((60, 404), "τ = 10 ms", font=_cover_font(38, True), fill=amber)
     draw.line((60, 472, 488, 472), fill=cyan, width=2)
@@ -1201,10 +1265,16 @@ def main() -> None:
     srt = OUT / f"{stem}.srt"
     write_srt(storyboard, srt)
     poster, sheet = extract_artifacts(storyboard, mp4, OUT, suffix)
+    narration_label = narration.get("label", AI_VOICE_LABEL)
     cover = (
-        extract_whiteboard_cover(poster, OUT / f"bilibili-cover-whiteboard{'-90s' if args.long else ''}.png")
+        extract_whiteboard_cover(
+            poster,
+            OUT / f"bilibili-cover-whiteboard{'-90s' if args.long else ''}.png",
+            storyboard["duration"],
+            narration_label,
+        )
         if args.whiteboard
-        else extract_cover(poster, OUT / "bilibili-cover.png")
+        else extract_cover(poster, OUT / "bilibili-cover.png", narration_label)
     )
     media = probe_media(mp4)
     loudness = measure_loudness(mp4)
@@ -1253,6 +1323,8 @@ def main() -> None:
             "cover": sha256(cover),
         },
         "narration": {
+            "engine": narration.get("engine", "edge"),
+            "label": narration.get("label", AI_VOICE_LABEL),
             "voice": narration["voice"],
             "fallback": narration["fallback"],
             "rate": narration["rate"],
