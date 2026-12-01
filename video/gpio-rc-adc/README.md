@@ -23,6 +23,7 @@
 | `ffmpeg` / `ffprobe` | 合帧、混音、H.264/AAC、成片核验 |
 | `edge-tts`（可选） | 在线中文配音；失败时使用本机 SAPI 中文语音并在报告中声明 |
 | 自录 / 授权配音（发布用） | 五段音频放入 `video/gpio-rc-adc/narration/`，由 `GPIO_RC_TTS_ENGINE=files` 读取；该目录已 gitignore |
+| Azure AI Speech（可选，发布用） | 本机设置 `AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION`，由 `GPIO_RC_TTS_ENGINE=azure` 生成；401/403 直接失败，不回退 |
 
 > **发布注意**：`edge-tts` 走 Edge 在线朗读接口，Microsoft 未明确确认其公开/商用授权；对外发布（尤其商业用途）前请确认授权，或改用自录配音 / Azure AI Speech。AI 合成配音按 B 站规则需主动标注“AI配音/AI合成”。发布母版请走下面的 `files` 路径，报告会记录 `narration.engine` 与 `narration.label`。
 
@@ -72,6 +73,18 @@ python tools/gen_gpio_rc_adc_video.py --long --whiteboard --1080p
 - 报告 `narration.engine` 为 `files`；封面徽标默认 `授权配音`。若音源是 AI 合成（如 Azure AI Speech），设 `GPIO_RC_NARRATION_LABEL="AI 配音"` 并按 B 站规则标注。
 - 录音超出 cue 窗口时会用 `atempo` 最多压到 1.6 倍；仍超出即失败。
 - Windows cmd 用 `set VAR=...`，PowerShell 用 `$env:VAR='...'`。
+
+### Azure AI Speech（可选）
+
+如果已开通 Azure AI Speech，在本机设置 key 和 region（不要把 key 写进仓库或对话），再运行：
+
+```bash
+GPIO_RC_TTS_ENGINE=azure python tools/gen_gpio_rc_adc_video.py --long --whiteboard --1080p
+```
+
+- 音色、语速、音调默认读取 `storyboard-long.json`（`zh-CN-YunxiNeural`、`-4%`、`-2Hz`），可用 `GPIO_RC_TTS_VOICE` / `GPIO_RC_TTS_RATE` / `GPIO_RC_TTS_PITCH` 覆盖。
+- 报告 `narration.engine` 为 `azure`，封面徽标为 `AI 配音`，按 B 站规则标注。
+- 401/403 直接失败，不会静默回退到 edge-tts。
 
 ## 白板模式
 

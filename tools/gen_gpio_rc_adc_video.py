@@ -22,9 +22,13 @@ import re
 import shutil
 import subprocess
 import threading
+import time
+import urllib.error
+import urllib.request
 import wave
 from functools import partial
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "video" / "gpio-rc-adc"
@@ -36,6 +40,8 @@ NARRATION_DIR = SRC / "narration"
 AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac")
 AI_VOICE_LABEL = "AI 配音"
 FILE_VOICE_LABEL = "授权配音"
+AZURE_TTS_ENDPOINT = "https://{region}.tts.speech.microsoft.com/cognitiveservices/v1"
+AZURE_OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3"
 LAYOUT_TOL = 2.0
 CHART_MIN_FONT = 11.0
 CAPTURE_SCALE_1080P = 1.5
@@ -751,12 +757,92 @@ async def edge_tts(text: str, dest: Path, voice: str, rate: str = "+0%", pitch: 
     raise RuntimeError(str(last))
 
 
+def azure_tts(text: str, dest: Path, voice: str, rate: str = "+0%", pitch: str = "+0Hz") -> None:
+    key = os.environ.get("AZURE_SPEECH_KEY", "").strip()
+    region = os.environ.get("AZURE_SPEECH_REGION", "").strip()
+    if not key:
+        fail("AZURE_SPEECH_KEY is not set")
+    if not region:
+        fail("AZURE_SPEECH_REGION is not set")
+    if not re.fullmatch(r"[a-z0-9-]+", region):
+        fail(f"AZURE_SPEECH_REGION looks invalid: {region!r}")
+    if not re.fullmatch(r"[A-Za-z0-9-]+", voice):
+        fail(f"Azure voice looks invalid: {voice!r}")
+    for label, value, unit in (("rate", rate, "%"), ("pitch", pitch, "Hz")):
+        if not re.fullmatch(rf"[+-]?\d+(?:\.\d+)?{unit}", value):
+            fail(f"Azure {label} must look like +0{unit}: {value!r}")
+    endpoint = os.environ.get("AZURE_SPEECH_ENDPOINT", "").strip() or AZURE_TTS_ENDPOINT.format(region=region)
+    ssml = (
+        '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="zh-CN">'
+        f'<voice name="{voice}"><prosody rate="{rate}" pitch="{pitch}">{xml_escape(text)}</prosody></voice>'
+        "</speak>"
+    )
+    data = ssml.encode("utf-8")
+    last: Exception | None = None
+    for attempt in range(3):
+        request = urllib.request.Request(
+            endpoint,
+            data=data,
+            method="POST",
+            headers={
+                "Ocp-Apim-Subscription-Key": key,
+                "Content-Type": "application/ssml+xml",
+                "X-Microsoft-OutputFormat": AZURE_OUTPUT_FORMAT,
+                "User-Agent": "gpio-rc-adc-video/1.0",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                audio = response.read()
+            if len(audio) < 800:
+                raise RuntimeError("Azure Speech returned a suspiciously small clip")
+            dest.write_bytes(audio)
+            return
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace").strip()[:200]
+            if exc.code in (401, 403):
+                fail(f"Azure Speech rejected the credentials (HTTP {exc.code}): {detail}")
+            last = RuntimeError(f"HTTP {exc.code}: {detail}")
+        except Exception as exc:
+            last = exc
+        time.sleep(1.2 * (attempt + 1))
+    raise RuntimeError(str(last))
+
+
+def synthesize_azure(storyboard: dict, audio_dir: Path) -> dict:
+    voice = os.environ.get("GPIO_RC_TTS_VOICE", storyboard.get("voice", DEFAULT_VOICE))
+    rate = os.environ.get("GPIO_RC_TTS_RATE", storyboard.get("tts_rate", "+0%"))
+    pitch = os.environ.get("GPIO_RC_TTS_PITCH", storyboard.get("tts_pitch", "+0Hz"))
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    clips = []
+    for index, cue in enumerate(storyboard["cues"]):
+        dest = audio_dir / f"{index:02d}.mp3"
+        dest.unlink(missing_ok=True)
+        log("tts", f"{cue['id']}: {cue['say']}")
+        try:
+            azure_tts(cue["say"], dest, voice, rate, pitch)
+        except Exception as exc:
+            fail(f"Azure Speech failed for cue {cue['id']}: {exc}")
+        clips.append({"cue": cue["id"], "path": dest, "say": cue["say"]})
+    return {
+        "voice": voice,
+        "fallback": None,
+        "rate": rate,
+        "pitch": pitch,
+        "engine": "azure",
+        "label": AI_VOICE_LABEL,
+        "clips": clips,
+    }
+
+
 def synthesize(storyboard: dict, audio_dir: Path) -> dict:
     engine = os.environ.get("GPIO_RC_TTS_ENGINE", storyboard.get("tts_engine", "edge")).strip().lower()
     if engine in {"file", "files", "narration", "recording"}:
         return synthesize_from_files(storyboard)
+    if engine in {"azure", "azure-tts", "azure_speech", "azure-speech"}:
+        return synthesize_azure(storyboard, audio_dir)
     if engine not in {"edge", "sapi"}:
-        fail(f"unknown GPIO_RC_TTS_ENGINE={engine!r}; use edge, sapi, or files")
+        fail(f"unknown GPIO_RC_TTS_ENGINE={engine!r}; use edge, sapi, files, or azure")
     voice = os.environ.get("GPIO_RC_TTS_VOICE", storyboard.get("voice", DEFAULT_VOICE))
     rate = os.environ.get("GPIO_RC_TTS_RATE", storyboard.get("tts_rate", "+0%"))
     pitch = os.environ.get("GPIO_RC_TTS_PITCH", storyboard.get("tts_pitch", "+0Hz"))
