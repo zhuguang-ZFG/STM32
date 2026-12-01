@@ -22,8 +22,9 @@
 | Playwright + Chromium | 逐帧调用 `window.renderAt(t)` 并截图 |
 | `ffmpeg` / `ffprobe` | 合帧、混音、H.264/AAC、成片核验 |
 | `edge-tts`（可选） | 在线中文配音；失败时使用本机 SAPI 中文语音并在报告中声明 |
+| 自录 / 授权配音（发布用） | 五段音频放入 `video/gpio-rc-adc/narration/`，由 `GPIO_RC_TTS_ENGINE=files` 读取；该目录已 gitignore |
 
-> **发布注意**：`edge-tts` 走 Edge 在线朗读接口，Microsoft 未明确确认其公开/商用授权；对外发布（尤其商业用途）前请确认授权，或改用自录配音 / Azure AI Speech。AI 合成配音按 B 站规则需主动标注“AI配音/AI合成”。
+> **发布注意**：`edge-tts` 走 Edge 在线朗读接口，Microsoft 未明确确认其公开/商用授权；对外发布（尤其商业用途）前请确认授权，或改用自录配音 / Azure AI Speech。AI 合成配音按 B 站规则需主动标注“AI配音/AI合成”。发布母版请走下面的 `files` 路径，报告会记录 `narration.engine` 与 `narration.label`。
 
 ```bash
 npm install
@@ -56,6 +57,21 @@ python tools/gen_gpio_rc_adc_video.py --long --whiteboard --1080p  # 90 秒幽�
 - `gpio-rc-adc-90s-whiteboard-1080p.mp4` — 90 秒、1920×1080、30 fps、2700 帧、H.264 + AAC
 - `gpio-rc-adc-90s-whiteboard-1080p.srt` — 五段长版字幕
 - `bilibili-cover-whiteboard-90s.png` — 90 秒版专用封面
+
+### 授权配音（发布用）
+
+90 秒发布母版不依赖 edge-tts。按 `storyboard-long.json` 的 `cues[].say` 录五段，放到 `video/gpio-rc-adc/narration/`（已 gitignore），文件名 `00-hook`、`01-rc`、`02-tau`、`03-sample`、`04-settle`，扩展名用任意 ffmpeg 可读格式：
+
+```bash
+GPIO_RC_TTS_ENGINE=files \
+GPIO_RC_NARRATION_DIR=video/gpio-rc-adc/narration \
+python tools/gen_gpio_rc_adc_video.py --long --whiteboard --1080p
+```
+
+- 缺段、空段或短于 0.5 s 直接失败，不会静默回退到在线 TTS。
+- 报告 `narration.engine` 为 `files`；封面徽标默认 `授权配音`。若音源是 AI 合成（如 Azure AI Speech），设 `GPIO_RC_NARRATION_LABEL="AI 配音"` 并按 B 站规则标注。
+- 录音超出 cue 窗口时会用 `atempo` 最多压到 1.6 倍；仍超出即失败。
+- Windows cmd 用 `set VAR=...`，PowerShell 用 `$env:VAR='...'`。
 
 ## 白板模式
 

@@ -19,6 +19,8 @@ docs/.vitepress/cache/
 .playwright-mcp/
 wechat-mp/
 final-videos/
+# 本地配音录音（可能含个人信息）
+video/gpio-rc-adc/narration/
 .temp/
 .tmp-*.js
 /nul
