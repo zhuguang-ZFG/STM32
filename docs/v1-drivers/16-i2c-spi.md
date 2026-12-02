@@ -358,7 +358,7 @@ I2C 与 SPI 的分工可以压成一张表：
 
 ## 测量与证据
 
-这里没有上板读数。S11 的 quick win 写的是“写入 0x5A 再读回”，S12 的读 ID 写的是“预期 0xEF4017”，根书第 07/08 章的动手实验是待做清单；E05 的 `hardware_status` 是 pending，E07 也是 pending，两个实验的实测记录表都为空。能拿出来的证据分四类：手册位与规则、按公式算出的数值、来源自述与静态源码、待做的实验设计。
+这里没有上板读数。S11 的 quick win 写的是“写入 0x5A 再读回”，S12 的读 ID 写的是“预期 0xEF4017”，根书第 07/08 章的动手实验是待做清单；E05 的 `hardware_status` 是 pending，E07 也是 pending，两个实验的实测记录表都为空。现有依据分四类：手册规则与原理图标称值、按公式算出的数值、来源自述与静态源码、待做的实验设计。
 
 ### 台架一：E05，AT24C02 写 0x5A 再读回（来源实验设计，记录待做）
 
@@ -376,9 +376,9 @@ I2C 与 SPI 的分工可以压成一张表：
 
 ### 台架二：E07，ESP32-S3 板载 QMI8658（边界实验，记录待做）
 
-E07 是 ESP32-S3 的板载传感器实验，不属于 STM32 的 I2C 外设章，但它把“任何 I2C 传感器都有的 ID→配置→连读→换算”套路走了一遍，所以放在证据节当边界例子，驱动细节归[第 31 章](../v4-platforms/31-esp32-drivers-audio.md)。
+E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 ID→配置→连读→换算。它不使用 STM32 的 I2C 外设，驱动细节见[第 31 章](../v4-platforms/31-esp32-drivers-audio.md)。
 
-1. 接线：零接线，QMI8658 板载；SDA=GPIO1、SCL=GPIO2，7 位地址 0x6A，上拉在板上（阻值查板卡原理图，待复核）。
+1. 接线：不用飞线。SDA=GPIO1、SCL=GPIO2，7 位地址 0x6A。V1.0.1 原理图上，SDA 经 R4、SCL 经 R6 各用 1 kΩ 拉到 3.3 V；换版先核对原理图。E07 固件另启用了片内上拉，这与板载电阻是两回事。
 2. 链路自检：读 WHO_AM_I（寄存器 0x00），预期 0x05；读不到或读到 0xFF/0x00，先查地址、引脚和上拉。
 3. 配置与连读：加速度 ±4g、陀螺仪 ±512 dps、输出速率 250 Hz，关闭自测试；每 100 ms 从 0x35 连读 12 字节（6 轴 × int16），换算成 g 与 dps，串口 10 Hz 打印。
 4. 现象：静止平放时 Z≈1.0g、X/Y≈0；竖立时重力换轴；快速摇晃时各轴大幅波动。E07 的 `hardware_status` 是 pending，这些是预期现象，不是这里的读数。
@@ -419,9 +419,10 @@ E07 是 ESP32-S3 的板载传感器实验，不属于 STM32 的 I2C 外设章，
 | W25Q 页越界行为 | W25Q64JV Rev K（2021-03-10）第 35 页；S12 的“不回绕”不能套到该版本 | 地址低 8 位不为 0 且时钟数超过本页剩余长度时回绕到页首；超过 256 字节覆盖已发数据 | 手册规则（Rev K 原件已核；其他版次另核） |
 | F407 的 SPI1 在 DMA2 | S12 引 S8 的结论 | SPI1 的 DMA 请求不在 DMA1 | 来源说法（S8 表未核） |
 | E05 的读数 | E05 | `hardware_status: pending`，记录表为空 | 待做实验 |
+| E07 的板载 I2C 上拉 | 立创实战派 ESP32-S3 V1.0.1 [原理图第 1 页](https://wiki.lckfb.com/storage/images/zh-hans/szpi-esp32s3/open-source-hardware/index/index_20241021_093556.png)的 I2C 区、[工程 BOM](https://oshwhub.com/li-chuang-kai-fa-ban/li-chuang-shi-zhan-pai-esp32-s3-kai-fa-ban#2) | SDA（GPIO1）的 R4、SCL（GPIO2）的 R6 各为 1 kΩ，接 3.3 V | 原理图标称，非上板读数 |
 | E07 的读数 | E07 | `hardware_status: pending`，记录表为空；WHO_AM_I 0x05 与 Z≈1g 是预期 | 待做实验 |
 
-这些数能互相对上的只有手册位、算术与静态源码：算术能证明 0x50<<1=0xA0，不能证明某块板上的 AT24C02 真的回了 ACK；位定义能证明清 ADDR 要读 SR1 再读 SR2，不能证明波形上第 9 拍真的是低。要补上后者，得按 E05/E07 的台架留下分析仪解码、寄存器读回和读回数组。
+手册、原理图、源码与算术不能代替板上读数：算术能证明 0x50<<1=0xA0，不能证明某块板上的 AT24C02 真的回了 ACK；位定义能证明清 ADDR 要读 SR1 再读 SR2，不能证明波形上第 9 拍真的是低。要补上后者，得按 E05/E07 的台架留下分析仪解码、寄存器读回和读回数组。
 
 测验题原样复制自 MCU 书的 `s11-i2c` 与 `s12-spi` 两个题库；两套题的题解与 S11/S12 正文同源，题解里的“实测”仍不是上板读数。
 
@@ -481,7 +482,7 @@ SPI1 在 APB2，72 MHz 下 BR=010 是 9 MHz、BR=000 是 36 MHz；PA4~PA7 是复
 
 ESP32 只划边界。ESP32-S3 没有 STM32 的 I2C/SPI 寄存器，I2C 走 ESP-IDF 的 `i2c_master` 驱动，SPI 走 `spi_master`；START/STOP/ACK、7 位地址、重复起始这些线上规则仍然成立，但 SR1/SR2、CCR/TRISE、CPOL/CPHA 的寄存器名一个都不要带过去。
 
-E07 的 QMI8658 是板载 I2C 器件，SDA=GPIO1、SCL=GPIO2、7 位地址 0x6A，读 WHO_AM_I 0x00 预期 0x05，从 0x35 连读 12 字节；这套配置是那一块板子的具体值，不是 ESP32 系列通用常数。ESP32-S3 的外设与驱动框架见[第 31 章](../v4-platforms/31-esp32-drivers-audio.md)，架构与启动不在这里展开。
+E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 位地址 0x6A，读 WHO_AM_I 0x00 预期 0x05，从 0x35 连读 12 字节；引脚与上拉按板卡原理图确认，不是 ESP32 系列通用常数。ESP32-S3 的外设与驱动框架见[第 31 章](../v4-platforms/31-esp32-drivers-audio.md)，架构与启动不在这里展开。
 
 其它分工：DMA 的请求映射与 NDTR/半字宽度在[第 14 章](./14-dma.md)；GPIO 的开漏、复用与 BSRR 在[第 9 章](./09-gpio.md)；PCLK1/PCLK2 的时钟树在[第 8 章](./08-architecture-memory-clock.md)；抓包与仪器方法在[第 40 章](../v6-labs-projects/40-lab-method-instruments.md)；Flash 与 IAP 的页/扇区结构在[第 17 章](./17-flash-iap-ota.md)；低功耗下外设关断在[第 18 章](../v2-reliability/18-low-power.md)。
 
@@ -508,7 +509,7 @@ E07 的 QMI8658 是板载 I2C 器件，SDA=GPIO1、SCL=GPIO2、7 位地址 0x6A�
 6. 从 0x00 连写 20 字节到 24C02，0x00~0x07 最后各是谁？页写应该怎么写？
 7. SPI Mode 0 的 CPOL/CPHA 各是几，采样沿是哪一个？F103 72 MHz 下 BR=010 是多少 MHz？
 8. 为什么 SPI 读一个字节也要写 DR？OVR 是怎么来的，BSY 为什么要在拉 CS 前等？
-9. E05 与 E07 各自要留下哪些证据？哪些数现在还只是来源说法？
+9. E05 与 E07 各自要留下哪些证据？E07 的 1 kΩ 是从哪里查到的？
 
 <details>
 <summary>对照答案</summary>
@@ -521,7 +522,7 @@ E07 的 QMI8658 是板载 I2C 器件，SDA=GPIO1、SCL=GPIO2、7 位地址 0x6A�
 6. 低 3 位在页内回绕：b0~b7 填 0x00~0x07，b8~b15 又覆盖 0x00~0x07，b16~b19 覆盖 0x00~0x03。最终 0x00~0x07 是 b16 b17 b18 b19 b12 b13 b14 b15。按 8 字节对齐分批写，每页后等 tWR 或用 ACK polling。
 7. Mode 0 是 CPOL=0、CPHA=0：空闲低，第一个上升沿采样，数据在下降沿变化。F103 的 SPI1 在 APB2 72 MHz，BR=010 是 /8，SCK=9 MHz。
 8. 移位环两侧每拍同步交换，不写 DR 主机就没有“料”把从机字节顶出来，所以读也要假写 0xFF。OVR 是上一个字节没读走、新字节又收满时置位；清 OVR 要读 DR 再读 SR，根治是收发成对。BSY 还在忙就拉 CS，最后一字节会被掐断，所以收尾等 BSY=0。
-9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。E07 的板载上拉阻值仍需查原理图。
+9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。E07 的 1 kΩ 是 V1.0.1 原理图上每根线的上拉标称值，不是上板读数。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。
 
 </details>
 
