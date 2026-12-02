@@ -75,7 +75,7 @@ EEPROM 双槽与 NVS 单 blob 的取舍：双槽能在断电时回退到上一�
 
 ### 三、显式过载保护：满则丢新
 
-16 槽队列满时的策略是**丢最新、计数上报**：STATUS 帧里带丢弃计数，上位机能看到「传感器产量 > 消费能力」。调大队列之前先看 STATUS 高水位：丢弃计数为 0 就别加内存。F407 的中断配置顺带核一遍：DMA2 Stream0 = IRQ56，优先级 6 ≥ `configMAX_SYSCALL_INTERRUPT_PRIORITY` 对应的数值 5（[v3-rtos 24 章](../v3-rtos/24-queue-semaphore-notification.md) 的 FromISR 规则）；USART1 用 DMA2 Stream5，不与 Stream0 共用流。
+16 槽队列满时的策略是**丢最新、计数上报**：STATUS 帧里带丢弃计数，上位机能看到「传感器产量 > 消费能力」。调大队列之前先看 STATUS 高水位：丢弃计数为 0 就别加内存。F407 的中断配置顺带核一遍：DMA2 Stream0 = IRQ56，优先级 6 ≥ `configMAX_SYSCALL_INTERRUPT_PRIORITY` 对应的数值 5（[v3-rtos 24 章](../v3-rtos/24-queue-semaphore-notification.md) 的 FromISR 规则）。本项目的 USART1_RX 用 DMA2 Stream5、Channel 4，不与 ADC 的 Stream0 共用流；发送轮询 TXE，不占 DMA 流。
 
 ![记录器数据流：两板采样输入经 sample、滤波封装成 64 B 载荷（线上 74 B），进入 16 槽队列；队列载荷 1 KiB、samples 数组 1120 B；满则丢新并计数，主机按 sequence 缺口发现丢帧](/arch/logger-flow.png)
 

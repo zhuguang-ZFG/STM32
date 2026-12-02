@@ -4,8 +4,8 @@
 <path d="M68 29 L86 29" stroke-width="2.2"/>
 <rect x="90" y="20" width="58" height="18" rx="3" stroke-width="1.4"/> <text x="94" y="32" font-size="7" font-family="sans-serif" fill="var(--cover-ink, #123b33)" stroke="none" text-anchor="start">DMA2</text>
 <path d="M148 29 L166 29" stroke-width="2.2"/>
-<rect x="170" y="20" width="142" height="18" rx="3" stroke-width="1.4"/> <text x="174" y="32" font-size="7" font-family="sans-serif" fill="var(--cover-ink, #123b33)" stroke="none" text-anchor="start">流 S5（8 选 1）</text>
-<rect x="170" y="44" width="142" height="18" rx="3" stroke-width="1.4"/> <text x="174" y="56" font-size="7" font-family="sans-serif" fill="var(--cover-ink, #123b33)" stroke="none" text-anchor="start">通道 CH4（8 选 1）</text>
+<rect x="170" y="20" width="142" height="18" rx="3" stroke-width="1.4"/> <text x="174" y="32" font-size="7" font-family="sans-serif" fill="var(--cover-ink, #123b33)" stroke="none" text-anchor="start">流 S5（RX 可用 S2 或 S5）</text>
+<rect x="170" y="44" width="142" height="18" rx="3" stroke-width="1.4"/> <text x="174" y="56" font-size="7" font-family="sans-serif" fill="var(--cover-ink, #123b33)" stroke="none" text-anchor="start">通道 CH4（CHSEL=4）</text>
 <rect x="170" y="68" width="142" height="14" rx="3" stroke-width="1.4"/> <text x="174" y="78" font-size="7" font-family="sans-serif" fill="var(--cover-ink, #123b33)" stroke="none" text-anchor="start">→ PAR = USART1 数据寄存器地址</text>
 <path d="M96 38 L96 51 L166 51" stroke-width="1.6" stroke-dasharray="2 2"/>
 <path d="M96 38 L96 75 L166 75" stroke-width="1.6" stroke-dasharray="2 2"/>

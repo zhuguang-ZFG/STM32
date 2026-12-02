@@ -21,8 +21,8 @@ platforms: [f407, f103]
 - **级别**：L2 数据。证据位置：「测量与证据」与「离开检查」；读完留下 NDTR 换算、半区期限与台架轨迹的对账。
 - **旅程导航**：承接[第 13 章](./13-uart-framed-protocol.md)的 BRR 复算、一帧位宽与 e02 解码判据，本章把逐字节搬运交给 DMA。先做 NDTR 换算，再读机制；要接板子时再核对配置表与台架步骤。
 - **开源读法**：对照 `stm32f4xx-hal-driver` 的 `Src/stm32f4xx_hal_dma.c`，看 `HAL_DMA_Start` 过 READY 门后经 `DMA_SetConfig` 落参数、`HAL_DMA_Abort` 停流后等 EN 清零；寄存器语义仍回 RM0090 §10.3。
-- **边界**：两平台章。F407 的 8 流 × 8 通道、SxCR 位号、FIFO、DBM、CCM 与 HAL 行号来自 S8《S8 DMA：让数据自己搬家》与根书第 10 章，并按 RM0090 §10.3.3 的语义复核；F103 的 7 通道、固定请求映射、CCR/CNDTR/CPAR/CMAR 与 C8 只有 DMA1 来自根书第 10 章、RM0008 第 13 章与 DS5319。两个来源都没有留下上板读数：S8 的“GDB 里看 NDTR 倒数”是操作指令与预期，根书第 10 章的“动手实验”是待做清单，`03-uart-dma` 的注释也把流/通道取值标成待上板自检。F4 的 USART1_RX = DMA2 Stream5 Channel4（或 Stream2 Channel4）因来源自注未取得 RM0090 请求表正文，标为待复核；F1 的通道号按 RM0008 表 78 的映射使用。RM0090 的章号在不同修订版里会移动（S8 引 §10.3.3，根书第 10 章写“第 9 章”），这里引小节号 §10.3.3，不引用表号。GD32 与 ESP32 不在平台列表，只在“跨平台边界”里指路。
-- **依据锚点**：S8（`mcu/docs/stm32/08-dma.md`）、根书第 10 章（`docs/10-DMA.md`）、工程 `mcu/code/stm32/03-uart-dma/main.c` 与 `mcu/code/common/behavior/circular.h`（只读静态阅读）；[第 8 章](./08-architecture-memory-clock.md)的总线矩阵、CCM 与外设基址，RM0008/RM0090 的定时器 DMA 请求位（`UDE/CCxDE`，第 12 章不展开），[第 13 章](./13-uart-framed-protocol.md)的 DMAT/DMAR 与 TC 边界、[第 2 章](../v0-foundations/02-c-volatile-ub.md)的 volatile 合同、[第 3 章](../v0-foundations/03-struct-abi-registers.md)的寄存器结构体。RM0090 §10.3.3、RM0008 第 13 章表 78/79、DS5319 与 HAL 源码行号均转引自上述来源。
+- **边界**：两平台章。F407 的流、FIFO、DBM、CCM 与 HAL 行号来自 S8《S8 DMA：让数据自己搬家》与根书第 10 章；USART1 的请求映射按 RM0090 Rev 5 原表核对。F103 的 7 通道、固定请求映射、CCR/CNDTR/CPAR/CMAR 与 C8 只有 DMA1 来自根书第 10 章、RM0008 第 13 章与 DS5319。S8 的“GDB 里看 NDTR 倒数”和根书第 10 章的“动手实验”都没有留下上板读数。GD32 与 ESP32 只在“跨平台边界”里指路。
+- **依据锚点**：S8（`mcu/docs/stm32/08-dma.md`）、根书第 10 章（`docs/10-DMA.md`）、工程 `mcu/code/stm32/03-uart-dma/main.c` 与 `mcu/code/common/behavior/circular.h`（只读静态阅读）；[第 8 章](./08-architecture-memory-clock.md)的总线矩阵、CCM 与外设基址，RM0008/RM0090 的定时器 DMA 请求位（`UDE/CCxDE`，第 12 章不展开），[第 13 章](./13-uart-framed-protocol.md)的 DMAT/DMAR 与 TC 边界、[第 2 章](../v0-foundations/02-c-volatile-ub.md)的 volatile 合同、[第 3 章](../v0-foundations/03-struct-abi-registers.md)的寄存器结构体。DMA2 请求原表见「读数来路表」；其他手册出处与 HAL 行号见上述来源。
 
 ## 先做出来
 
@@ -45,9 +45,9 @@ platforms: [f407, f103]
 
 ![手绘板：NDTR 数的是项不是字节——同一个「还剩 3」，8 位环已写 61 字节，16 位环已写 122 字节；模差不是累计进度，16 位一轮最多 65535 项（原理示意，非实拍）](/images/ch14-ndtr-units.png)
 
-![DMA 两级选路与 NDTR 计数：F407 的 USART1→DMA2→Stream5→CHSEL=4（待复核），F103 固定 CH5/CH4；PAR 固定、M0AR 递增、NDTR 按项递减；ADC 64 个半字、NDTR=3 即 122 字节；UART 64 字节环半满 32 字节约 2.78ms](/arch/dma-paths.png)
+![DMA 两级选路与 NDTR 计数：F407 的 USART1_RX 以 DMA2 Stream5、Channel 4 为例，F103 的 RX/TX 固定 CH5/CH4；PAR 固定、M0AR 递增、NDTR 按项递减；ADC 64 个半字、NDTR=3 即已写 122 字节；UART 64 字节环半满约 2.78 ms](/arch/dma-paths.png)
 
-押一题再往下读：F407 上把 USART1_RX 配到 DMA1 的 Stream5、Channel4，时钟开了、流也置了 EN，数据会不会来？基本不会：USART1 挂在 APB2，F4 的 APB2 请求归 DMA2，控制器选错时流配置全部正确、NDTR 也一动不动，而且不报错。同一个 USART1，在 F103 上却必须走 DMA1 通道 5，因为 C8 根本没有 DMA2。这个对照是后面所有讨论的起点。
+押一题再往下读：F407 上把 USART1_RX 配到 DMA1 的 Stream5、Channel 4，时钟开了、流也置了 EN，数据会不会来？不会：DMA1 收不到 USART1_RX 请求。即使串口进了字节，也不会因为这些字节而扣减那条流的 NDTR。F103C8 却要走 DMA1 通道 5，因为这颗芯片的请求表是另一套。
 
 时间上的最小预算也能先算：115200 8N1 一个字节 10 位，约 86.8µs；64 字节环形缓冲的半满点是 32 字节，32 × 10 / 115200 ≈ 2.78ms。半区消费者必须在 HT 交出前半区到 TC 再次回写前完成消费，延迟和复制总预算就是这 2.78ms；当前 03-uart-dma 的 `consume_rx` 在 DMA/USART ISR 内运行，主循环负责排空发送队列，不靠主循环定期扫描 NDTR。这个数字是公式算出的期限，不是上板测得的中断间隔。
 
@@ -55,7 +55,7 @@ platforms: [f407, f103]
 
 ### 一、二级选择：F4 是控制器→流→通道，F1 只有固定通道
 
-F407 的 DMA 请求要走三层：先选控制器（DMA1 或 DMA2），再选控制器里的某条流（8 条之一），最后由该流的 `CHSEL[2:0]` 在 8 个通道里选一个。S8 把“流 × 通道”叫二级选择，控制器算作外面前提；落到寄存器上，流是“你写哪一组 `SxCR/NDTR/PAR/M0AR`”，通道是 `SxCR` 的 bit27:25。通道不是一根物理线，而是“这条流接哪根请求线”的选择码。
+F407 有两套 DMA 控制器，每套 8 条流，每条流用 `SxCR.CHSEL[2:0]`（bit27:25）选通道。S8 把“流 × 通道”叫二级选择，控制器算作外面前提。先按外设请求查表，再写对应一组 `SxCR/NDTR/PAR/M0AR`；有 8 条流，不等于某个请求 8 条都能用。
 
 F103 只有一级：DMA1 的 7 条通道各自固定接一组外设请求，`CCR` 里没有 CHSEL 位。USART1_RX 的请求线只接在通道 5 上，配到通道 4 就一直等不到；通道 4 接的是 USART1_TX。大容量型号有 DMA2 的 5 条通道，但 C8 是中密度，只有 DMA1。
 
@@ -64,16 +64,16 @@ F103 只有一级：DMA1 的 7 条通道各自固定接一组外设请求，`CCR
 | 控制器 | DMA1 + DMA2 | 只有 DMA1 |
 | 规模 | 每个控制器 8 条流，每条流 8 个通道 | 7 条通道，请求固定 |
 | 选择方式 | 控制器 → 流 → `CHSEL` | 通道即外设槽位 |
-| 请求映射 | RM0090 §10.3.3（S8 记为表 42/43；工程注为 Rev 18 Table 43） | RM0008 第 13 章表 78（表 79 是 DMA2） |
+| 请求映射 | RM0090 Rev 5 §10.3.3，表 43（DMA1）、表 44（DMA2） | RM0008 第 13 章表 78（表 79 是 DMA2） |
 | 主要寄存器 | `SxCR/NDTR/PAR/M0AR/M1AR/FCR` | `CCR/CNDTR/CPAR/CMAR` |
 | FIFO | 每流 4 × 32 位 | 无 |
 | 硬件双缓冲 | `DBM` + `M1AR` + `CT` | 无，只能用 HT/TC 分半区 |
 | 内存到内存 | 只有 DMA2 支持 | DMA1 用 `CCR.MEM2MEM` 支持 |
 | 数据宽度 | 8/16/32 位 | 8/16/32 位 |
 
-![F4 的二级选择：控制器、流、通道逐级选定，CHSEL 决定这条流接哪个外设请求](/figures/stm32-08-dma-stream.svg)
+![以 F407 的 USART1_RX 为例：DMA2 的 Stream2 或 Stream5 可接这个请求，选定流后把 CHSEL 写成 4](/figures/stm32-08-dma-stream.svg)
 
-F4 的请求归属大体按总线划：APB1 外设进 DMA1，APB2 外设进 DMA2，另有 SDIO、DCMI 这类 AHB 请求也挂在 DMA2。USART1 在 APB2 上，所以它的请求在 DMA2，这是“数字小的外设配数字小的 DMA”这条直觉最容易出错的地方。F1 不适用这条规则：C8 只有 DMA1，APB2 上的 USART1、SPI1、TIM1 请求也全落在 DMA1 的固定通道上。同一个外设跨系列移植，先问“这个系列有几个控制器”，再问“请求映射表怎么写”。F1同一通道上列出的多个请求不是可并行独立使用的多条通道；要排查同通道资源冲突，不能同时使能互相冲突的外设请求。
+F407 的 USART1 寄存器在 APB2，请求接到 DMA2；后者要查请求表，不能从 APB 编号推出来。F103C8 只有 DMA1，USART1、SPI1、TIM1 的请求各接到固定通道。同一通道接了多个外设请求时，不能把它们当成几条独立通道同时使用。
 
 F103 的 DMA1 请求映射（节选，完整见 RM0008 表 78）：
 
@@ -87,7 +87,7 @@ F103 的 DMA1 请求映射（节选，完整见 RM0008 表 78）：
 | CH6 | USART2_RX、I2C1_TX、TIM1_CH3、TIM3_CH1 |
 | CH7 | USART2_TX、I2C1_RX、TIM2_CH2、TIM2_CH4、TIM4_UP |
 
-F407 的请求表不整表复述。S8 与工程 `03-uart-dma/main.c` 都注明没有取得 RM0090 请求映射表的正文，USART1_RX 的 DMA2 Stream5 Channel4（也可走 Stream2 Channel4）与 USART1_TX 的 DMA2 Stream7 Channel4 是按常用映射写的，工程要求上板自检才能坐实。这里沿用这组取值，但在正文与读数来路表里都标为待复核；换芯片或换库时以 RM0090 §10.3.3 的表为准，别背编号。
+STM32F407 的 `USART1_RX` 可选 DMA2 Stream2 或 Stream5，均用 Channel 4；`USART1_TX` 用 DMA2 Stream7、Channel 4。`03-uart-dma` 给接收用的是 Stream5。若换成 Stream2，`CHSEL` 仍写 4，但流寄存器、标志位和中断入口都要换，不能只改流号宏。具体组合看对应型号的请求表，表号可能随 RM0090 修订版变化。
 
 ### 二、两个地址一个长度：PAR、M0AR、NDTR
 
@@ -106,10 +106,10 @@ F4 的方向由 `SxCR.DIR[1:0]`（bit7:6）决定：`00` 外设到内存、`01` 
 
 地址增减与宽度是两组独立位。F4 的 `PINC` 在 bit9、`MINC` 在 bit10、`PSIZE[1:0]` 在 bit12:11、`MSIZE[1:0]` 在 bit14:13；F1 的 `PINC` 在 bit6、`MINC` 在 bit7、`PSIZE` 在 bit9:8、`MSIZE` 在 bit11:10。宽度编码两边相同：`00` 字节、`01` 半字、`10` 字。外设数据寄存器只有一个地址，所以外设侧 `PINC=0`；内存数组要往后走，所以 `MINC=1`。F4 走直接模式（`FCR.DMDIS=0`）时源与目的宽度必须相同；要按不同宽度打包，得开 FIFO 模式并设阈值。
 
-F407 的 USART1_RX 落位（寄存器写法按 `03-uart-dma/main.c` 归并，流与通道待复核）：
+F407 的 USART1_RX 落位（按 `03-uart-dma/main.c` 的 Stream5 配置）：
 
 ```c
-/* F407 USART1_RX：DMA2 Stream5，通道 4（待复核），8 位环形 */
+/* F407 USART1_RX：DMA2 Stream5、Channel 4，8 位环形 */
 DMA2_Stream5->CR  &= ~1U;                  /* EN=0，先关流 */
 while (DMA2_Stream5->CR & 1U) { }          /* 等 EN 真正落下 */
 DMA2_Stream5->PAR  = (uint32_t)&USART1->DR;
@@ -203,7 +203,7 @@ HAL 把同一组动作拆成两段。`HAL_DMA_Init()` 管流属性：先 `__HAL_
 | 自己写 NDTR/PAR/M0AR | 留到 `HAL_DMA_Start()` 的 `DMA_SetConfig()`：先清 DBM，再写 NDTR（L1157）、PAR/M0AR 按方向（L1163-1175） | HAL 把流属性与本次传输分两步；DBM 不能经 Start 保持 |
 | `DMA2_Stream5_IRQHandler()` 管 HT/TC、写 HIFCR 清标志 | `HAL_DMA_IRQHandler()` 按 HISR 分发回调，清标志回写 IFCR（L708） | 清标志只写 IFCR 系列，不碰只读状态 |
 
-对应的 HAL 序列（F407 的 USART1_RX，通道与流取工程值，待复核）：
+对应的 HAL 序列仍选 F407 的 DMA2 Stream5、Channel 4 接收 USART1：
 
 ```c
 hdma_usart1_rx.Instance                 = DMA2_Stream5;
@@ -281,7 +281,7 @@ F407 有一块 DMA 够不着的地方：CCM 在 `0x1000_0000`，64KB，只挂 CP
 
 ## 测量与证据
 
-这里没有板上读数。S8 的“烧录后……在 GDB 里读 `g_rx_bytes` 和 `g_frames`”是操作指令与预期，正文的“亲眼看到 NDTR 在倒数”没有对应的日志或截图；根书第 10 章的“动手实验”列了四步，没有结果表；`03-uart-dma` 的模块注释把 Stream/Channel 标成“待上板实测确认”。能拿出来的证据分五类：手册位与规则、按公式算出的数值、源码静态事实、来源自述与记录、待做的实验设计。
+这里没有板上读数。S8 要在 GDB 中读 `g_rx_bytes` 和 `g_frames`，但没有留下日志或截图；根书第 10 章的实验也只有操作步骤。`03-uart-dma` 的 Stream5、Channel 4 可以和 RM0090 的请求表对上，这只确认配置选对了请求。字节是否进了缓冲区，要按下面的台架取证。
 
 ### 台架：NDTR 轨迹与半区（来源实验设计，记录待做）
 
@@ -310,7 +310,7 @@ F103 的 UART 完整构建入口是 `examples/uart-dma-idle`（DMA_NORMAL + IDLE
 | F4 的 DMA 结构 | RM0090 §10.3，转引 S8 | DMA1/DMA2 各 8 条流，每流 8 个通道 | 手册规则 |
 | F1 的 DMA 结构 | RM0008 第 13 章、DS5319 §2.3.13，转引根书第 10 章 | DMA1 7 通道；C8 中密度没有 DMA2，大容量才有 5 通道 DMA2 | 手册规则（DS 未核原件） |
 | F103 的 USART1/ADC1 请求 | RM0008 表 78，转引根书第 10 章 | ADC1→CH1，USART1_TX→CH4，USART1_RX→CH5 | 手册规则（转引） |
-| F407 的 USART1 请求 | S8、`03-uart-dma/main.c`、根书第 10 章 | RX→DMA2 Stream5/2 Channel4，TX→DMA2 Stream7 Channel4；来源自注未取得表正文 | 来源说法，待复核 |
+| F407 的 USART1 请求 | [RM0090 Rev 5 表 44（第 305 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=305)；`03-uart-dma/main.c` | DMA2 Channel 4：RX 可用 Stream2 或 Stream5，TX 用 Stream7；工程 RX 用 Stream5 | 手册规则 + 源码配置，未上板 |
 | F4 内存到内存仅 DMA2 | RM0090 与 AN4031 的说明，外部交叉核对 | DMA1 上 DIR=10 不搬；DMA2 的 DIR=10 以 PAR 为源、M0AR 为目的 | 手册规则 |
 | DIR 两位与三种组合 | CMSIS 头记录（S8 研究基线直读）、RM0090 | `DIR_Pos=6`、掩码 `0x3<<6`；00=P→M，01=M→P，10=M→M | 手册规则（源码互证） |
 | NDTR 的位宽与单位 | RM0008/RM0090 寄存器语义、根书第 10 章 | 16 位；按数据项计数；64 个半字 = 128 字节 | 手册规则 |
@@ -331,7 +331,7 @@ F103 的 UART 完整构建入口是 `examples/uart-dma-idle`（DMA_NORMAL + IDLE
 | `dma-memcopy` 4 KiB 搬运 | `examples/dma-memcopy`、锁定 HAL/CMSIS、真实 ELF/BIN | 构建、向量/内存检查与宿主回归通过；下载和板上结果待做 | 构建/宿主验证，非上板证据 |
 | 上板读数 | S8、根书第 10 章 | 两边都没有记录；实验待做 | 待做实验 |
 
-这些数能互相对上的只有公式、位定义与源码常量：公式能证明 64 字节环的半满预算是 2.78ms，不能证明某块板上的主循环真的在 2.78ms 内处理完；位定义能证明 `CHSEL=4` 选的是通道 4，不能证明 USART1_RX 的请求线真的接在 DMA2 Stream5 上。要补上后者，得按台架留下 NDTR 轨迹与缓冲区比对。
+请求表能确认 Stream5、Channel 4 接的是 USART1_RX，不能代替某块板的 NDTR 轨迹和缓冲区比对。同样，公式能算出 2.78 ms 的半区预算，不能证明消费者来得及跑完。
 
 测验题原样复制自 MCU 书的 `s08-dma` 题库；其中“这条已经在坑里验证过”是来源叙述，这里没有找到对应的日志或波形，按待复核处理。
 
@@ -341,7 +341,7 @@ F103 的 UART 完整构建入口是 `examples/uart-dma-idle`（DMA_NORMAL + IDLE
 
 | 现象 | 原因 | 区分证据 | 下一动作 |
 | --- | --- | --- | --- |
-| DMA 完全不动，NDTR 保持初值 | 控制器选错（F4 的 USART1 配到了 DMA1），或外设请求没使能 | 读 `RCC_AHB1ENR` 的 DMA2EN；读 USART `CR3.DMAR/DMAT`；NDTR 是否在动 | 先把控制器换到 DMA2，再置 DMAR/DMAT |
+| DMA 完全不动，NDTR 保持初值 | 控制器、流或通道选错，或时钟、外设请求没开 | F407 的 USART1_RX 对照 DMA2、Stream2/5、`CHSEL=4`；读 `RCC_AHB1ENR.DMA2EN`、`SxCR.EN` 与 `USART_CR3.DMAR` | 先选一条表允许的流，再开 DMA 时钟、流和接收请求 |
 | 流配置写了没反应 | DMA 时钟没开，或 `EN=1` 时改 CHSEL/CIRC | 读 `RCC_AHB1ENR` 对应位；读回 `CR.EN` | 先开时钟，清 EN 并等 0 再改 |
 | 数据只来一批就停 | 该用循环却配了普通模式 | 读 `CR.CIRC`；NDTR 到 0 后是否回装 | 置 `CIRC=1` |
 | 数据整体错位或后半段从奇数地址开始 | PSIZE/MSIZE 不一致，或把 NDTR 当字节 | 读 `CR` 的 PSIZE/MSIZE；半字缓冲区地址是否 2 字节对齐 | 统一宽度，按项数换算字节 |
@@ -366,7 +366,7 @@ F103 的 UART 完整构建入口是 `examples/uart-dma-idle`（DMA_NORMAL + IDLE
 
 F407 一侧：DMA1 与 DMA2 都挂在 AHB1，基址分别是 `0x4002_6000` 与 `0x4002_6400`；每个控制器 8 条流，流 0 的寄存器从 `0x10` 开始，每条流隔 `0x18`，流 5 的基址是 `+0x88`。公共寄存器是 `LISR 0x00`、`HISR 0x04`、`LIFCR 0x08`、`HIFCR 0x0C`。时钟门是 `RCC_AHB1ENR` 的 bit21/22。
 
-每条流有 4×32 位 FIFO，支持双缓冲 `DBM/M1AR/CT`；内存到内存只有 DMA2 能做。USART1 在 APB2，请求归 DMA2，RX 常用 Stream5 Channel4（或 Stream2 Channel4），TX 常用 Stream7 Channel4，这两个编号待复核。CCM 在 `0x1000_0000`，DMA 无路可达。F4 没有 D-Cache；HAL 行号与行为绑定 `1f6451c` 版本，换库先核对。
+每条流有 4×32 位 FIFO，支持双缓冲 `DBM/M1AR/CT`；内存到内存只有 DMA2 能做。F407 的 USART1 收发请求均在 DMA2、Channel 4：接收选 Stream2 或 Stream5，发送选 Stream7。CCM 在 `0x1000_0000`，DMA 无路可达。F4 没有 D-Cache；HAL 行号与行为绑定 `1f6451c` 版本，换库先核对。
 
 F103 一侧：DMA1 在 `0x4002_0000`，7 条通道；C8 只有 DMA1，没有 DMA2。通道寄存器从 `0x08` 开始，每条隔 `0x14`，顺序是 `CCR/CNDTR/CPAR/CMAR`；公共寄存器是 `ISR 0x00`、`IFCR 0x04`。时钟门是 `RCC_AHBENR` bit0。
 
@@ -390,7 +390,7 @@ F407 本身没有 D-Cache；迁移到 F7/H7 时，缓存行对齐与维护另按
 
 ## 离开检查
 
-1. F4 的二级选择是什么？控制器、流、通道各由什么决定？
+1. F4 的二级选择是什么？F407 的 USART1_RX 和 USART1_TX 各能选哪个流和通道？
 2. F103 的 USART1_TX/RX 分别在哪条通道？为什么 C8 上没有 DMA2？
 3. PAR、M0AR、NDTR 各是什么？为什么 NDTR 不是字节数？
 4. DIR 为什么占两位？00/01/10 各是什么方向？为什么内存到内存只有 DMA2 能做？
@@ -404,7 +404,7 @@ F407 本身没有 D-Cache；迁移到 F7/H7 时，缓存行对齐与维护另按
 <details>
 <summary>对照答案</summary>
 
-1. 指“流 × 通道”两级：控制器由请求所属的总线决定（F4 的 USART1 在 APB2，请求归 DMA2），软件用基址与时钟门访问它；流由你写哪一组 `SxCR/NDTR/PAR/M0AR` 决定（8 选 1），通道由该流 `SxCR.CHSEL[2:0]`（bit27:25）在 8 个请求里选。F1 没有 CHSEL，通道就是固定外设槽位。
+1. 二级是「流 × 通道」：先按请求表确定控制器和可用流，再用该流的 `SxCR.CHSEL[2:0]`（bit27:25）接上请求。F407 的 USART1_RX 可用 DMA2 Stream2 或 Stream5，TX 用 DMA2 Stream7，均为 Channel 4。F1 没有 CHSEL，外设请求接在固定通道上。
 2. USART1_TX 在 DMA1 通道 4，USART1_RX 在 DMA1 通道 5。C8 是中密度，只有 7 通道的 DMA1；大容量型号才有 5 通道的 DMA2，表 79 不适用于 C8。
 3. `PAR/CPAR` 是外设数据寄存器地址，通常固定；`M0AR/CMAR` 是内存缓冲区基址，通常递增；`NDTR/CNDTR` 是剩余数据项数，16 位，每搬一项减 1。NDTR 的单位是配置的数据宽度，不是字节；半字时 64 项是 128 字节。
 4. F4 的 `DIR` 是 bit7:6 两位：00 外设到内存、01 内存到外设、10 内存到内存、11 保留。把它当一位，遇到内存到外设（01）就会读错寄存器。F4 的内存到内存只有 DMA2 支持，DMA1 上写 10 不会搬；F1 则用单独的 `CCR.MEM2MEM`（bit14）。

@@ -3,9 +3,9 @@
 
 Facts pinned to the chapter: F407 has DMA1 0x40026000 / DMA2 0x40026400,
 8 streams each, stream 5 at +0x88; CHSEL is SxCR[27:25]. F103 has DMA1
-0x40020000 and fixed channels: USART1_RX=CH5, USART1_TX=CH4. The F407
-USART1_RX Stream5/CH4 mapping is the chapter's "common, pending review"
-value. NDTR counts items: 64 halfwords with NDTR=3 means 61 items = 122 B.
+0x40020000 and fixed channels: USART1_RX=CH5, USART1_TX=CH4. RM0090 Rev 5
+Table 44 maps F407 USART1_RX to DMA2 Stream2 or Stream5, Channel 4.
+NDTR counts items: 64 halfwords with NDTR=3 means 61 items = 122 B.
 """
 from __future__ import annotations
 
@@ -45,11 +45,11 @@ def dma_paths():
     f.htext(tx + 16, ty + 30, "同一个 USART1，两套选路", size=21,
             color=BLUE_D, weight="bold")
     _row(f, ty + 48,
-         ("USART1", "APB2", BLUE_D),
+         ("USART1_RX", "APB2", BLUE_D),
          [("DMA2", "0x40026400", BLUE_D),
           ("Stream5", "+0x88", BLUE_D),
           ("CHSEL=4", "SxCR[27:25]", BLUE_D)],
-         ("常用映射", "流/通道待复核", RED))
+         ("接收也可走 Stream2", "同样设 CHSEL=4", BLUE_D))
     _row(f, ty + 118,
          ("USART1", "APB2", GREEN_D),
          [("DMA1", "0x40020000", GREEN_D),

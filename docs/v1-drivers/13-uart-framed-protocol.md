@@ -22,7 +22,7 @@ platforms: [f407, f103, esp32, gd32]
 - **旅程导航**：上一章（[第 12 章](./12-timers-pwm.md)）你手里有 PSC/ARR 复算、PWM 三位落位与 e03 的记录表与判据；本章结束多了 BRR 复算、一帧位宽与 e02 的解码判据（四个来源都没有留下上板读数：S7 的误差表由宿主脚本打印，e02 的 `hardware_status` 是 pending、记录表为空）——L1 的「波形判据」升到 L2 的「字节成帧」：十位帧结构与 BRR 分频、TXE/TC 与 RXNE/IDLE/ORE 的清除顺序、COBS 定界与 CRC-16 校验、丢字节后的三态重新对齐，这些是协议判据不是已解码的抓包。
 - **开源读法**：对照 `Unity` 的 `src/unity.c`，看断言宏怎样把失败的文件、行号与表达式留在输出里；帧解码的拒绝条件与 CRC 参数仍回 `protocol.c` 与本章。
 - **边界**：四平台章。F407 的 84MHz、PA9/PA10 复用、HAL 行号来自 S7《S7 USART：让芯片开口说话》及 DS8626、RM0090；F103 的 72MHz、`0x271`、没有 OVER8 来自根书第 06 章及 RM0008、DS5319；可恢复帧协议来自 C8《C8 串口协议：从字节流到可恢复的消息》与 `mcu/code/common/reliability`；实验来自 E02。四个来源都没有留下上板读数：S7 的八行误差表由宿主脚本按公式打印，e02 的 `hardware_status` 是 pending、记录表为空，C8 的实验记录写“待实测”。S7 说16MHz下改OVER8=1能把921600误差降到−0.794%，这与本轮打开的官方 UART_BRR_SAMPLING8 字段重排不符；下面给出可复算的代数纠正，线上读数仍待测。GD32 只写寄存器改名与编号边界，并指出 G3 的偏移表与 RM0090 的 USART 布局冲突；ESP32 只写 UART 驱动边界。DMA 引擎留给[第 14 章](./14-dma.md)，仪器与证据方法留给[第 40 章](../v6-labs-projects/40-lab-method-instruments.md)。
-- **依据锚点**：S7（`mcu/docs/stm32/07-usart.md`）、根书第 06 章《06 串口 UART》（`docs/06-串口UART.md`）、C8（`mcu/docs/c/08-framed-protocol.md`）、E02（`mcu/docs/lab/e02-logic-uart.md`）；[第 8 章](./08-architecture-memory-clock.md)的 APB 时钟与 USART1 基址、[第 10 章](./10-interrupts-nvic-exti.md)的 NVIC 使能、[第 12 章](./12-timers-pwm.md)的时基对照、[第 2 章](../v0-foundations/02-c-volatile-ub.md)的 volatile 合同、[第 3 章](../v0-foundations/03-struct-abi-registers.md)的寄存器结构体与 ABI、[第 4 章](../v0-foundations/04-function-pointer-state-machine.md)的状态机写法。RM0090、RM0008、DS8626、DS5319 与 HAL 源码行号均转引自上述来源。
+- **依据锚点**：S7（`mcu/docs/stm32/07-usart.md`）、根书第 06 章《06 串口 UART》（`docs/06-串口UART.md`）、C8（`mcu/docs/c/08-framed-protocol.md`）、E02（`mcu/docs/lab/e02-logic-uart.md`）；[第 8 章](./08-architecture-memory-clock.md)的 APB 时钟与 USART1 基址、[第 10 章](./10-interrupts-nvic-exti.md)的 NVIC 使能、[第 12 章](./12-timers-pwm.md)的时基对照、[第 2 章](../v0-foundations/02-c-volatile-ub.md)的 volatile 合同、[第 3 章](../v0-foundations/03-struct-abi-registers.md)的寄存器结构体与 ABI、[第 4 章](../v0-foundations/04-function-pointer-state-machine.md)的状态机写法。DMA 请求映射见[第 14 章引用的 RM0090 原表](./14-dma.md#读数来路表)；其他手册出处与 HAL 行号见上述来源。
 
 ## 先做出来
 
@@ -326,7 +326,7 @@ F103 工程的普通 DMA 有重装间隙，不能保证持续流无损。它也�
 
 ### 与第 14 章 DMA 的分工
 
-解析器只认字节，不关心字节从哪来：轮询读 DR、RXNE 中断、DMA 环形缓冲都可以喂它。DMA 的请求映射在[第 14 章](./14-dma.md)：F407 的 DMA2 有 8 条流、每条流 8 个通道，USART1_RX 在工程里配的是 DMA2 Stream5 Channel4；F103 的 USART1_RX 走 DMA1 Channel5、USART1_TX 走 DMA1 Channel4（RM0008 的 DMA1 请求映射）。来源工程注明未取得RM0090请求表正文；Stream5/Channel4当前仅按代码配置登记，映射须用适用型号手册表核对，板上搬运证据另取，不能用上板代替查表。
+解析器只认字节，不关心字节从哪来：轮询读 DR、RXNE 中断、DMA 环形缓冲都可以喂它。F407 的 USART1_RX 可选 DMA2 的 Stream2 或 Stream5，均用 Channel 4；工程用 Stream5。F103 的 USART1_RX 和 USART1_TX 则分别固定在 DMA1 的通道 5 和 4。映射见[第 14 章](./14-dma.md)；板上是否收到字节，还得看 NDTR 和缓冲区。
 
 两边分工只有一句：DMA 负责“把字节搬到内存并告诉你搬了多少”，协议层负责“这些字节属于哪一帧、对不对”。DMA 的 HT/TC 中断只说明缓冲区写到了哪里，不能当帧边界；把 DMA 的 `Size` 当帧长，等于让搬运进度冒充协议长度。总线冲突、流与通道的选择、循环模式与 NDTR 回绕留给第 14 章，这里只用到它的字节流。
 
@@ -386,7 +386,7 @@ F103 工程的普通 DMA 有重装间隙，不能保证持续流无损。它也�
 | COBS 样例 `04 01 01 07 01 01 03 CC B0 00` | C8 第四节；这里独立实现 | 逐字节一致，10 字节 | 推导 |
 | 帧布局 8+N 与 72/73/74 | `protocol.h` 的 enum 与 `protocol.c` 两条 `_Static_assert` | 6+64+2=72，+1=73，+1=74 | 源码静态 |
 | 三态八计数、100ms、4 槽、确认先于执行 | `protocol.c`、`transport.c`、`service.c` 静态阅读 | 这里未编译运行 `tests.c` | 源码静态，未复跑 |
-| F407 的 USART1_RX = DMA2 Stream5 Channel4 | C8 与工程 README；`main.c` 自注未取得 RM0090 Table 43 正文 | 需要上板自检才能坐实 | 待复核 |
+| F407 的 USART1_RX 请求 | [第 14 章引用的 RM0090 Rev 5 表 44](./14-dma.md#读数来路表)；`03-uart-dma/main.c` | DMA2 的 Stream2 或 Stream5，均用 Channel 4；工程选 Stream5 | 手册规则 + 源码配置，未上板 |
 | e02 读数 | E02 | `hardware_status: pending`，记录表为空 | 待做实验 |
 | 逻辑分析仪照片 | Wikimedia Commons | CC BY-SA 2.0，作者 Dilshan Jayakody | 参考图 |
 
