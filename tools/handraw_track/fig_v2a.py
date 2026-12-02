@@ -2,12 +2,12 @@
 """Hand-drawn plates for V2a (ch16 AT24C02 page wrap, ch19 reset-cause fusebox).
 
 Facts pinned to the fact sheet, verbatim:
-ch16: AT24C02 2 Kbit = 256 B, page 8 B, tWR ~ 5 ms (来源说法待复核),
+ch16: AT24C02C 2 Kbit = 256 B, page 8 B, tWR <= 5 ms (DS20006111A),
 7-bit addr 0x50; write START->0xA0->ACK->字地址->ACK->数据->ACK->STOP;
 read ...Sr->0xA1->...NACK->STOP; low 3 address bits wrap inside the page,
 high 5 fixed; 20 bytes from 0x00 leaves 0x00~0x07 = b16 b17 b18 b19
 b12 b13 b14 b15 (b0-b11 lost); ACK polling DR=0xA0, AF->clear->retry;
-single-byte RX end 清ADDR->关ACK->置STOP->读DR; E05 hardware_status
+single-byte RX end ACK=0 -> clear ADDR -> request STOP -> RXNE -> DR; E05 hardware_status
 pending (未实测).
 ch19: RCC_CSR bits 31 LPWRRSTF / 30 WWDGRSTF / 29 IWDGRSTF / 28 SFTRSTF /
 27 PORRSTF / 26 PINRSTF / 25 BORRSTF / 24 RMVF; mask csr & 0xFE000000U;
@@ -36,7 +36,7 @@ STAGE = Path(__file__).resolve().parents[2] / "assets" / "illustrations" / "stag
 
 
 def ch16_at24c02_page_wrap():
-    f = Fig("ch16-at24c02-page-wrap", "AT24C02：8 格旋转门",
+    f = Fig("ch16-at24c02-page-wrap", "AT24C02C：8 格旋转门",
             title_color=BLUE_D, tag="CH 16 · I2C 与 EEPROM")
     f.text(64, 126,
            "一页只有 8 个格子：从 0x00 写 20 字节会绕回页首，门卫 ACK 等写周期结束才点头。",
@@ -91,7 +91,7 @@ def ch16_at24c02_page_wrap():
             f.text(x + w / 2, 473, label, size=13, color=color,
                    anchor="middle", weight="bold")
         x += w + 10
-    f.text(84, 512, "ACK 要等写周期完成才点头（tWR 见左下）", size=15,
+    f.text(84, 512, "STOP 启动写周期；写完才回应下一次地址", size=15,
            color=MUTED)
 
     # Read handshake: shorter chain beside it.
@@ -115,31 +115,32 @@ def ch16_at24c02_page_wrap():
     f.text(84, 576, "门卫：写周期没完不点头", size=21, color=AMBER_STROKE,
            weight="bold")
     f.clockface(128, 628, 30, AMBER_STROKE, hand=(-1, 2))
-    f.text(180, 620, "tWR ≈ 5 ms", size=26, color=AMBER_STROKE,
+    f.text(180, 620, "tWR ≤ 5 ms", size=26, color=AMBER_STROKE,
            weight="bold")
-    f.text(180, 648, "来源说法待复核", size=14, color=MUTED)
+    f.text(180, 648, "AT24C02C 手册上限", size=14, color=MUTED)
     f.text(84, 684, "ACK polling：DR=0xA0 → AF → clear → retry", size=16,
            color=INK, weight="bold")
 
     # Bottom right: single-byte RX end order.
     f.card(580, 546, 508, 158, GREEN_D, fill=GREEN_FILL)
-    f.text(600, 576, "单字节收尾：顺序不能乱", size=21, color=GREEN_D,
+    f.text(600, 576, "单字节读：寄存器顺序", size=21, color=GREEN_D,
            weight="bold")
-    steps = [("清ADDR", 92), ("关ACK", 82), ("置STOP", 92), ("读DR", 76)]
+    steps = [("关 ACK", 76), ("清 ADDR", 88), ("置 STOP", 76),
+             ("等 RXNE", 84), ("读 DR", 68)]
     x = 600
     for i, (label, w) in enumerate(steps):
         f.pill(x, 600, w, 38, label, GREEN_D, fill=WHITE, size=17)
-        if i < 3:
+        if i < len(steps) - 1:
             f.arrow(x + w + 2, 619, x + w + 16, 619, color=GREEN_D,
                     sw=2.0, bend=0.0, head=7)
         x += w + 18
-    f.text(600, 672, "读握手 NACK 之后，按此顺序收尾", size=15, color=MUTED)
+    f.text(600, 672, "置 STOP 是提交请求；线上先 NACK 再 STOP", size=15, color=MUTED)
 
     # Takeaway + evidence footer.
     f.htext(64, 738, "页写 8 字节就停；跨页要分包，等 ACK 再发下一包",
             size=22, color=INK, weight="bold", hl=True)
     f.text(576, 764,
-           "tWR ≈ 5 ms 来源说法待复核 · E05 hardware_status pending（未实测）· 布局示意，非实测",
+           "E05 待上板 · 原理示意，非实测",
            size=15, color=MUTED, anchor="middle")
     return f
 

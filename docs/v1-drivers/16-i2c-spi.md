@@ -20,9 +20,9 @@ platforms: [f407, f103, esp32]
 - **交付**：能写出 7 位地址与 R/W 拼成的首字节，能把 0x50 与 0x3C 两种写法互转；能按 SR1/SR2 的事件顺序写出一次写事务和一次重复起始读事务，知道 TXE 与 BTF 的分工；能按 PCLK1 算出 F103/F407 的 CCR 与 TRISE；能按 24C02 的页内回绕算出 20 字节连写的最终落点，能用 ACK polling 等 tWR；能配出 Mode 0 的 SPI 主机，按 BR 表选 9 MHz 或 10.5 MHz，能读出 W25Q64JV-IQ/JQ 的 0xEF4017（IM/JM 是 0xEF7017）并解释 rx[0] 为什么不是厂商号；能按现象把 NACK、SDA 卡低、ADDR 不清、模式错配、OVR、BSY 提前拉 CS 分到不同的检查动作；能按 E05/E07 的台架留下波形、寄存器和读回记录。
 - **级别**：L2 数据。证据位置：「测量与证据」与「离开检查」；读完留下 E05/E07 的波形解码、寄存器读回与读回数组。
 - **旅程导航**：承接[第 15 章](./15-adc-dac-sampling.md)的电压与码值换算。本章落到 E05/E07 的波形解码、寄存器读回与读回数组判据（两板 `hardware_status` 均为 pending）；L2 从「片内模拟」进到「片外两线／四线总线」。
-- **开源读法**：对照 `stm32f4xx-hal-driver` 的 `Src/stm32f4xx_hal_i2c.c`，看 `HAL_I2C_Master_Transmit` 怎样写 DR、清 ADDR、等 BTF 收尾；`DevAddress` 的移位约定与 SR1/SR2 语义仍回本章与 RM0008。
+- **开源读法**：对照 ST 的 `HAL_I2C_Mem_Read()`，看 F103 和 F407 怎样按接收长度设置 ACK/POS、清 ADDR 和发 STOP。
 - **边界**：两平台章加 ESP32 边界。F407 的 I2C1/2/3、42 MHz PCLK1、PB6/PB7 AF4、SR1/SR2 事件链与 SPL 代码来自 S11；F103 的 36 MHz PCLK1、0x801E/0x00B4、PB6/PB7 与重映射来自根书第 07 章；F1 的 BUSY 锁定按 ES096 Rev 14 §2.14.7 与 libopencm3 #1613 核对；F103/F407 的 SPI1 分频、Mode 0、W25Q64 读 ID 来自根书第 08 章与 S12。F1 与 F4 的 I2C 事件寄存器同名同位置，这一点按 RM0008 第 26 章与 RM0090 第 27 章的寄存器名核对；F0/F3/L4 的新 I2C 换成 ISR/ICR/TIMINGR，属于跨系列边界，这里未取手册。E05 的 `hardware_status` 是 pending，E07 同样是 pending，两个实验的记录表都为空；这里没有上板读数，所有“预期”都按预期写。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q64JV Rev K 的页越界、命令与 ID，以及 ES096 Rev 14 §2.14.7 的 F1 BUSY 锁定，已按原件核对。快速模式的 TRISE 取整见 RM0008 与 RM0090 的 `I2C_TRISE` 条目（见「读数来路表」）。
-- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008 与 RM0090 的 `I2C_TRISE`、RM0090 Rev 5 的 F407 I2C 基址与时钟门、`I2C_FLTR` 和 SPI1 DMA 请求表见「读数来路表」。其他手册出处见 DS5319 Rev 20、AT24C02C（DS20006111A）、W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14。
+- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008 与 RM0090 的 I2C 主机接收、`I2C_TRISE`，以及 RM0090 Rev 5 的 F407 I2C 基址与时钟门、`I2C_FLTR` 和 SPI1 DMA 请求表见「读数来路表」。其他手册出处见 DS5319 Rev 20、AT24C02C（DS20006111A）、W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14。
 
 ## 先做出来
 
@@ -160,12 +160,25 @@ static int i2c_write_byte(uint8_t dev7, uint8_t data)
 | 2 | `DR=0xA0` | ADDR；读 SR1 再读 SR2 | 地址+W，从机 ACK |
 | 3 | 等 TXE，`DR=字地址` | TXE、BTF | 字地址，从机 ACK |
 | 4 | `START=1`（重复起始） | SB | Sr，中间没有 STOP |
-| 5 | `DR=0xA1` | ADDR；读 SR1 再读 SR2 | 地址+R，从机 ACK |
-| 6 | 单字节：`ACK=0`、`STOP=1`、读 DR | RXNE | 数据，主机 NACK，STOP |
+| 5 | `DR=0xA1` | ADDR=1；只读 SR1，先不清 ADDR | 地址+R，从机 ACK |
+| 6 | 按接收长度分支收尾 | RXNE 或 BTF，见下表 | 数据；主机对末字节回 NACK，再发 STOP |
 
-单字节接收的顺序是“清 ADDR → 关 ACK → 置 STOP → 读 DR”；多字节接收在倒数第二个字节之后关 ACK、在最后一个字节之前置 STOP，具体拍序以 RM0008 第 26 章与 RM0090 第 27 章的 master receiver 流程图为准，这里未核原件。若该 NACK 时回了 ACK，从机会继续往线上送下一个字节，主机又已经收了 STOP，总线就乱了。
+读方向的 `ADDR=1` 会把 SCL 保持在低电平。先确定收尾分支，再读 SR1、SR2 清 ADDR 放行。不要用会连读两者的 `I2C_CheckEvent()` 等这个标志，否则等到标志时也把它清掉了。
 
-![EEPROM 读回：先写地址，再用重复起始换方向，最后 NACK 后 STOP](/figures/stm32-11-ee-repeated-start.svg)
+下表用于 F103/F407 的 7 位地址主机轮询读，以 STOP 结束。`POS=0` 时 `ACK` 控制当前字节的应答；双字节读用 `POS=1`，让关 ACK 作用到第二个字节。三字节及以上按 ST 两套 HAL 的轮询路径收尾。
+
+| 接收长度 | 放行地址阶段 | 接收与收尾 |
+| --- | --- | --- |
+| 1 字节 | `POS=0`、`ACK=0`，再清 ADDR | 紧接着置 STOP，等 RXNE，读 DR |
+| 2 字节（F103） | 先准备 `POS=1`、`ACK=1`；清 ADDR 后立即置 `ACK=0` | 等 BTF，置 STOP，读两次 DR |
+| 2 字节（F407） | 设 `POS=1`、`ACK=0`，再清 ADDR | 等 BTF，置 STOP，读两次 DR |
+| 3 字节及以上 | `POS=0`、`ACK=1`，再清 ADDR | 按 RXNE 读到剩 3 字节。等 BTF，置 `ACK=0`，读倒数第三个；再等 BTF，置 STOP，读最后两个字节 |
+
+双字节和更长的读事务用 BTF 在收尾时停住总线：DR 和移位寄存器都已有数据，SCL 被拉低，不用追着倒数第二次 RXNE 改 ACK。软件置 `STOP` 是提交请求，线上仍是末字节的 NACK 在先，STOP 在后。下次接收前按长度重设 ACK/POS。
+
+F103x8/B 还要守住时间窗口：清 ADDR 后，单字节要立即置 STOP，双字节要立即关 ACK。按表中 BTF 路径收两个或更多字节时，要在 STOP 真正出现在总线上之前读走倒数第二个字节，否则末字节可能错位。ST 的 F1 HAL 在关键段屏蔽中断；手写驱动须按 ES096 §2.14.1–2.14.2 保证这些时序。
+
+![EEPROM 读回：先写字地址，再用重复起始换方向；图中省略从机 ACK，主机对末字节回 NACK 后发 STOP](/figures/stm32-11-ee-repeated-start.svg)
 
 重复起始不只是“省一个 STOP”：它让“写字地址”和“读数据”保持在同一对 START/STOP 之间，别的主机没有插进来的机会。根书第 07 章说有些器件会在 STOP 后丢掉刚写入的寄存器地址，这是来源说法，未逐器件核对；24C02 的地址指针并不因 STOP 复位，这里的 24C02 例子按重复起始写，主要图事务不被插队。
 
@@ -213,7 +226,7 @@ DS5319 Rev 20 表 41 注 2 说，fPCLK1 要是 10 MHz 的整数倍才能到 400 
 
 ### 五、24C02：页、tWR 与 ACK polling
 
-![手绘板：24C02 的 8 格页跨页写会绕回页首覆盖前 12 字节，门卫等 tWR 结束才点头，ACK polling 与读收尾四步（原理示意，非实拍）](/images/ch16-at24c02-page-wrap.png)
+![AT24C02C 页写与读回：8 字节页写越界会回绕；写周期内用 ACK polling 等待，单字节读先关 ACK 再清 ADDR（原理示意，非实拍）](/images/ch16-at24c02-page-wrap.png)
 
 AT24C02C 是 2 Kbit = 256 字节，页大小 8 字节；DS20006111A 的特性页与 AC 表（第 10 页）都把 tWR 写成最大 5 ms，表里没有典型值。原稿的“典型 5 ms”把上限说成了典型值；丝印不是 C 版时，先查该版手册再定超时。7 位地址 0x50，字地址 1 字节，写一字节的事务是：
 
@@ -251,7 +264,7 @@ loop:
 START → 0xA0 → ACK → 字地址 → ACK → Sr → 0xA1 → ACK → 数据 → NACK → STOP
 ```
 
-单字节读的收尾是“关 ACK、置 STOP、读 DR”；多字节读每个字节回 ACK，最后一个字节前关 ACK，读完回 NACK 再 STOP。E05 的分析仪解码就按这两条字节条逐拍对表。
+E05 的分析仪按这条线上顺序对表：最后一个数据字节之后是主机的 NACK，再是 STOP。连续读时，主机对前面的字节回 ACK。软件何时清 ADDR、写 ACK/POS 和提交 STOP 请求，按前面的接收长度表处理。
 
 ### 六、SPI：移位环、四模式与 W25Q
 
@@ -400,6 +413,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | 24C02 的 tWR | AT24C02C 手册 DS20006111A 第 1 页特性、第 10 页表 4-3（原件已核）；原稿称 S11 写典型 5 ms | tWR 最大 5 ms，无典型值；ACK polling 从 STOP 后开始，5 ms 是超时上限 | 手册规则（原件已核） |
 | 20 字节连写的页内落点 | 这里按“低 3 位回绕、高 5 位不动”复算 | 0x00~0x07 最终为 b16 b17 b18 b19 b12 b13 b14 b15 | 推导（纠正 S11 的大意措辞） |
 | 重复起始读序列 | S11、根书第 07 章、E05 | 0xA0→字地址→Sr→0xA1→数据→NACK→STOP | 手册规则/来源一致 |
+| F103/F407 主机轮询读收尾 | [RM0008 Rev 15 §26.3.3（第 754–756 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=754)、[RM0090 Rev 5 §27.3.3（第 827–829 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=827)、[ES096 Rev 14 §2.14.1–2.14.2（第 22–24 页）](https://kolegite.com/gitweb/?p=vmks.git;a=blob_plain;f=Datasheets/STM32/STM32F103_Datasheet_errata.pdf#page=22)；ST 的 [`HAL_I2C_Mem_Read()`（F1）](https://github.com/STMicroelectronics/stm32f1xx-hal-driver/blob/3dbdb4e288b3fd60d3d24967c1aac0d892a0f9f4/Src/stm32f1xx_hal_i2c.c#L2683-L2970)、[F4 实现](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_i2c.c#L2626-L2873) | 单字节先关 ACK 再清 ADDR；双字节要区分型号；最后三字节按 HAL 的两次 BTF 收尾 | 手册、勘误和静态源码，未上板 |
 | F103 的 0x801E 与 0x00B4 | DS5319 Rev 20 表 42（第 69 页，原件已核）；这里复算 | 400 kHz→0x801E；100 kHz→0x00B4；两行都在表内 | 手册规则（原件已核）+ 复算 |
 | DS5319 的 4.7 kΩ 上拉 | DS5319 Rev 20 表 41（第 68 页）、表 42（第 69 页） | 表 42 未给 Cb；表 41 要求 Cb≤400 pF、快速模式 tr≤300 ns；4.7 kΩ 在 300 ns 下只到 Cb≈75 pF | 手册规则（原件已核）+ 推导 |
 | 400 kHz 的 ±2% | DS5319 Rev 20 表 42 注 2（第 69 页，原件已核）；表 41 注 2 | 200 kHz 附近 ±5%，其他速率 ±2%，取决于外部元件精度；36 MHz 不是 10 MHz 整数倍 | 手册规则（原件已核） |
@@ -436,7 +450,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | --- | --- | --- | --- |
 | 全 NACK，分析仪第 9 拍一直是高 | 地址错、没上拉、从机没供电，或 7 位/8 位写法混了 | 看首字节是 0xA0/0xA1 还是 0x50；量 SDA/SCL 空闲高电平；换一个已知地址扫总线 | 先确认上拉与供电，再按 7 位地址左移重算首字节 |
 | 0x3C 发出去没有 ACK | 把 7 位地址原样当成 8 位首字节 | 线上首字节是 0x3C 时，7 位地址实际成了 0x1E | 写 0x3C<<1=0x78；读方向 0x79 |
-| 卡在等 ADDR，SR1 的 ADDR 一直不清 | 清 ADDR 的顺序错了，或只读了 SR1 | 读代码里有没有读 SR2；ADDR 位是否一直为 1 | 严格“先读 SR1、再读 SR2” |
+| `ADDR` 清不掉，或短读多收一个字节 | 漏了 SR1→SR2 清除，或太早放行读地址 | 查第一次读 SR2 的位置：没按顺序读，还是被 `I2C_CheckEvent()` 提前读了 | 只读 SR1 等 ADDR 置位，再按接收长度表安排 ACK/POS 与清 ADDR 的顺序 |
 | 最后一字节被从机 NACK，或数据少一位 | 等 TXE 就发 STOP，没等 BTF | 读 SR1 的 BTF；STOP 是否在 BTF=1 之前置的 | 最后一字节等 BTF 再 STOP |
 | 读回 0xFF 或旧数据 | 写周期没等够，或读事务中间多了 STOP | 看 STOP 后是否立刻发下一笔；读事务里有没有 Sr | 加 ACK polling 或等 tWR；读用重复起始 |
 | 连写 20 字节后前几个字节变了 | 24C02 页内回绕，超过 8 字节覆盖页首 | 读回 0x00~0x07，对照写入顺序 | 按 8 字节对齐分批写，每页后等 tWR |
@@ -502,18 +516,18 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 
 | 仓库 | 文件 | 看什么 |
 | --- | --- | --- |
-| [STMicroelectronics/stm32f4xx-hal-driver](https://github.com/STMicroelectronics/stm32f4xx-hal-driver) | `Inc/stm32f4xx_hal_i2c.h` + `Src/stm32f4xx_hal_i2c.c` | `__HAL_I2C_CLEAR_ADDRFLAG` 宏（`stm32f4xx_hal_i2c.h:496`）把「读 SR1 再读 SR2」写成两行不可拆的序列——「卡在等 ADDR」那条分支的官方清法；`HAL_I2C_Master_Transmit`（`stm32f4xx_hal_i2c.c:1056`）发完数据后走 `I2C_WaitOnFlagUntilTimeout` 等 BTF 再 `__HAL_I2C_CLEAR_ADDRFLAG` 的收尾次序 |
+| [STMicroelectronics/stm32f4xx-hal-driver](https://github.com/STMicroelectronics/stm32f4xx-hal-driver) | `Inc/stm32f4xx_hal_i2c.h` + `Src/stm32f4xx_hal_i2c.c` | `__HAL_I2C_CLEAR_ADDRFLAG` 按 SR1→SR2 清 ADDR；`HAL_I2C_Mem_Read()` 在 1、2 和多字节分支分别安排 ACK、POS 与清 ADDR 的顺序 |
 | [STMicroelectronics/stm32f4xx-hal-driver](https://github.com/STMicroelectronics/stm32f4xx-hal-driver) | `Src/stm32f4xx_hal_spi.c` | `HAL_SPI_TransmitReceive`（`stm32f4xx_hal_spi.c:1140`）的收发对读循环；全库只有从机模式的 errata 才等 BSY（`:3576-3634`）——主模式「等 BSY=0 再拉 CS」没有任何库替你做 |
 | [libopencm3/libopencm3](https://github.com/libopencm3/libopencm3) | `lib/stm32/common/i2c_common_v1.c` | `i2c_set_clock_frequency`（`i2c_common_v1.c:199`）/`i2c_set_ccr`（`:262`）/`i2c_send_start`（`:80`）/`i2c_send_7bit_address`（`:297`）：CCR、FREQ、地址移位全部拆成独立函数，「7 位还是 8 位首字节」在 `i2c_send_7bit_address` 的形参注释里就有答案 |
 | [STMicroelectronics/STM32CubeF4](https://github.com/STMicroelectronics/STM32CubeF4) | `Projects/STM32F4-Discovery/Examples/I2C/I2C_TwoBoards_RestartComIT/Src/main.c` | 官方重复起始样例：读事务用 Sr 不落 STOP——对照「读回旧数据」分支里「读事务中间多了 STOP」的写法差别 |
 
-共性归纳：清标志的两读序（SR1→SR2）在 HAL 是宏、在 SPL 是注释、在 libopencm3 是文档——三家都不会替你保守这个顺序，工具链绕开它就能复现 ADDR 卡死。等 BTF/BSY 的收尾在所有实现里都是显式的：HAL 只在从机 SPI 的 errata 路径等 BSY，主模式的 CS 时序永远归你。7 位地址左移的约定在 libopencm3 的 `i2c_send_7bit_address` 里写得最直白（函数内部 `<<1`），而 HAL 要求调用方已经移好——同一个器件在两家库里的「地址参数」含义不同，这是跨库移植最容易踩的一处。
+`__HAL_I2C_CLEAR_ADDRFLAG` 会放行地址阶段，不能拿它轮询 ADDR；接收时要到对应分支才调用。等 BTF/BSY 的收尾在所有实现里都是显式的：HAL 只在从机 SPI 的 errata 路径等 BSY，主模式的 CS 时序永远归你。7 位地址左移的约定在 libopencm3 的 `i2c_send_7bit_address` 里写得最直白（函数内部 `<<1`），而 HAL 要求调用方已经移好——同一个器件在两家库里的「地址参数」含义不同，这是跨库移植最容易踩的一处。
 
 ## 离开检查
 
 1. START、STOP、ACK 各是哪根线在什么电平下怎么跳？为什么数据只能在 SCL 低区变？
 2. 7 位地址 0x50 与 0x3C 上线各是什么字节？HAL 的 DevAddress 为什么要左移？
-3. 读 24C02 为什么用重复起始？单字节读的收尾顺序是什么？
+3. 读 24C02 为什么用重复起始？单字节怎样收尾？双字节时，F103 与 F407 分别在清 ADDR 的哪一侧关 ACK？
 4. 清 ADDR 的法定动作是什么？TXE 与 BTF 差在哪，为什么最后一字节要等 BTF？
 5. F103 的 PCLK1 是 36 MHz，F407 是 42 MHz。两者在 100 kHz 和 400 kHz 的 CCR、TRISE 各是多少？快速模式算出小数时怎么取整？
 6. 从 0x00 连写 20 字节到 24C02，0x00~0x07 最后各是谁？页写应该怎么写？
@@ -527,7 +541,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 
 1. START 是 SCL 高时 SDA 由高落低，STOP 是 SCL 高时 SDA 由低升高，ACK 是第 9 个时钟接收方把 SDA 拉低。SCL 高时 SDA 的跳变被硬件定义为 START/STOP，数据若在这时变，会被当成控制信号，帧当场报废。
 2. 0x50<<1=0xA0（写）/0xA1（读）；0x3C<<1=0x78（写）/0x79（读）。HAL 的 DevAddress 要的是已经左移一位的 8 位值；把 7 位地址原样传进去，线上叫的是另一个地址（0x3C 会变成 0x1E）。
-3. 重复起始让“写字地址”和“读数据”留在同一对 START/STOP 之间，别的主机没有插入机会；根书第 07 章说有些器件会在 STOP 后丢掉刚写入的寄存器地址，这是未逐器件核对的来源说法，这里的 24C02 地址指针并不因 STOP 复位。单字节读的顺序是清 ADDR、关 ACK、置 STOP、读 DR；多字节在倒数第二个字节后关 ACK、最后一个字节前置 STOP。
+3. 重复起始让写字地址与读数据留在同一笔事务，别的主机不能插入。单字节读：`POS=0`、`ACK=0` → 清 ADDR → 置 STOP → 等 RXNE → 读 DR。双字节读两款都用 `POS=1`；F103 在清 ADDR 后立即关 ACK，F407 在清 ADDR 前关 ACK。两款均等 BTF 再置 STOP，最后读两次 DR。
 4. 先读 SR1、再读 SR2。TXE 只说 DR 空了、可以塞下一个字节；BTF 说移位寄存器也空了、整个字节已经出总线。最后一字节只等 TXE 就 STOP 会把它拦腰截断。
 5. F103：100 kHz 写 CCR=180（0x00B4）、TRISE=37；400 kHz 写 0x801E（CCR=30、F/S=1、DUTY=0）、TRISE=11。F407：100 kHz 写 CCR=210（0x00D2）、TRISE=43；400 kHz 写 0x8023（CCR=35、F/S=1、DUTY=0）、TRISE=13。快速模式先舍小数再加 1，例如 `36×0.3 = 10.8`，写 `10+1 = 11`。
 6. 低 3 位在页内回绕：b0~b7 填 0x00~0x07，b8~b15 又覆盖 0x00~0x07，b16~b19 覆盖 0x00~0x03。最终 0x00~0x07 是 b16 b17 b18 b19 b12 b13 b14 b15。按 8 字节对齐分批写，每页后等 tWR 或用 ACK polling。
