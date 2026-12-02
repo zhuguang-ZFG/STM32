@@ -22,7 +22,7 @@ platforms: [f407, f103, esp32]
 - **旅程导航**：承接[第 15 章](./15-adc-dac-sampling.md)的电压与码值换算。本章落到 E05/E07 的波形解码、寄存器读回与读回数组判据（两板 `hardware_status` 均为 pending）；L2 从「片内模拟」进到「片外两线／四线总线」。
 - **开源读法**：对照 `stm32f4xx-hal-driver` 的 `Src/stm32f4xx_hal_i2c.c`，看 `HAL_I2C_Master_Transmit` 怎样写 DR、清 ADDR、等 BTF 收尾；`DevAddress` 的移位约定与 SR1/SR2 语义仍回本章与 RM0008。
 - **边界**：两平台章加 ESP32 边界。F407 的 I2C1/2/3、42 MHz PCLK1、PB6/PB7 AF4、SR1/SR2 事件链与 SPL 代码来自 S11；F103 的 36 MHz PCLK1、0x801E/0x00B4、PB6/PB7 与重映射来自根书第 07 章；F1 的 BUSY 锁定按 ES096 Rev 14 §2.14.7 与 libopencm3 #1613 核对；F103/F407 的 SPI1 分频、Mode 0、W25Q64 读 ID 来自根书第 08 章与 S12。F1 与 F4 的 I2C 事件寄存器同名同位置，这一点按 RM0008 第 26 章与 RM0090 第 27 章的寄存器名核对；F0/F3/L4 的新 I2C 换成 ISR/ICR/TIMINGR，属于跨系列边界，这里未取手册。E05 的 `hardware_status` 是 pending，E07 同样是 pending，两个实验的记录表都为空；这里没有上板读数，所有“预期”都按预期写。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q64JV Rev K 的页越界、命令与 ID，以及 ES096 Rev 14 §2.14.7 的 F1 BUSY 锁定，已按原件核对。快速模式的 TRISE 取整见 RM0008 与 RM0090 的 `I2C_TRISE` 条目（见「读数来路表」）。
-- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008 与 RM0090 的 `I2C_TRISE` 条目已核正文，其他引用仍按上述来源转引；DS5319 Rev 20、AT24C02C（DS20006111A）、W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14 已取原件，页/节号见「读数来路表」与「失败分支」。
+- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008 与 RM0090 的 `I2C_TRISE` 条目、RM0090 Rev 5 的 SPI1 DMA 请求表已核正文，其他引用仍按上述来源转引；DS5319 Rev 20、AT24C02C（DS20006111A）、W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14 已取原件，页/节号见「读数来路表」与「失败分支」。
 
 ## 先做出来
 
@@ -417,7 +417,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | W25Q64 的 0xEF4017 | W25Q64JV Rev K 第 22 页（Manufacturer and Device Identification）；根书第 08 章、S12 | IQ/JQ 是 0xEF4017，IM/JM 是 0xEF7017；0x17 对应 64 Mbit | 手册规则（Rev K 已核） |
 | W25Q 命令与 BUSY 位 | W25Q64JV Rev K 第 22–23 页指令表与 §7.1；S12、根书第 08 章 | 0x9F/0x05/0x06/0x02/0x03/0x20；BUSY=S0（bit0） | 手册规则（Rev K 已核） |
 | W25Q 页越界行为 | W25Q64JV Rev K（2021-03-10）第 35 页；S12 的“不回绕”不能套到该版本 | 地址低 8 位不为 0 且时钟数超过本页剩余长度时回绕到页首；超过 256 字节覆盖已发数据 | 手册规则（Rev K 原件已核；其他版次另核） |
-| F407 的 SPI1 在 DMA2 | S12 引 S8 的结论 | SPI1 的 DMA 请求不在 DMA1 | 来源说法（S8 表未核） |
+| STM32F407 的 SPI1 DMA 请求 | RM0090 Rev 5 [表 43（第 304 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=304)、[表 44（第 305 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=305) | DMA1 无此请求；DMA2 的 Channel 3：RX 可用 Stream0 或 Stream2，TX 可用 Stream3 或 Stream5 | 手册规则，未上板 |
 | E05 的读数 | E05 | `hardware_status: pending`，记录表为空 | 待做实验 |
 | E07 的板载 I2C 上拉 | 立创实战派 ESP32-S3 V1.0.1 [原理图第 1 页](https://wiki.lckfb.com/storage/images/zh-hans/szpi-esp32s3/open-source-hardware/index/index_20241021_093556.png)的 I2C 区、[工程 BOM](https://oshwhub.com/li-chuang-kai-fa-ban/li-chuang-shi-zhan-pai-esp32-s3-kai-fa-ban#2) | SDA（GPIO1）的 R4、SCL（GPIO2）的 R6 各为 1 kΩ，接 3.3 V | 原理图标称，非上板读数 |
 | E07 的读数 | E07 | `hardware_status: pending`，记录表为空；WHO_AM_I 0x05 与 Z≈1g 是预期 | 待做实验 |
@@ -474,7 +474,9 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 
 F407 一侧：I2C1/2/3 都在 APB1，基址 `0x40005400`/`0x40005800`/`0x40005C00`，时钟门在 `RCC_APB1ENR` 的 bit21/22/23（地址和时钟门未核手册原件）；168 MHz 主频下 PCLK1=42 MHz，100 kHz 用 CCR=210、TRISE=43，400 kHz 用 CCR=35、F/S=1、TRISE=13。
 
-I2C1 默认 PB6/PB7，AF4；PB8/PB9 也是 AF4，换脚要改 AFR。事件寄存器是 SR1/SR2，F4 额外有 FLTR。SPI1 在 APB2，84 MHz 下 BR=000 是 42 MHz、BR=010 是 10.5 MHz；PA4~PA7 是 AF5，SPI1 的 DMA 请求在 DMA2，不在 DMA1。HAL 与 CMSIS 的宏名绑定 F4 头文件，换库先核对。
+I2C1 默认 PB6/PB7，AF4；PB8/PB9 也是 AF4，换脚要改 AFR。事件寄存器是 SR1/SR2，F4 额外有 FLTR。HAL 与 CMSIS 的宏名绑定 F4 头文件，换库先核对。
+
+SPI1 在 APB2，84 MHz 下 BR=000 是 42 MHz、BR=010 是 10.5 MHz；PA4~PA7 是 AF5。STM32F407 的 `SPI1_RX` 可用 DMA2 的 Stream0 或 Stream2，`SPI1_TX` 可用 Stream3 或 Stream5，均用 Channel 3（`CHSEL=3`）。每条流只有一个 `CHSEL` 字段。如果 [USART1_RX](./14-dma.md#读数来路表) 已占 DMA2 Stream5（Channel 4），SPI1_TX 就得另选空闲的 Stream3；通道号不同也不能共用同一条流。
 
 F103 一侧：I2C1/2 在 APB1，I2C1 基址 `0x40005400`，72 MHz 主频下 PCLK1=36 MHz，100 kHz 用 0x00B4（CCR=180、TRISE=37），400 kHz 用 0x801E（CCR=30、F/S=1、DUTY=0），TRISE=11；PB6/PB7 是复位默认，重映射到 PB8/PB9 要先开 AFIO 时钟再配重映射。F1 的 GPIO 配置走 CRL/CRH，没有 AFR；事件寄存器同样是 SR1/SR2。F1 的 BUSY 锁定另有硬件路径（ES096 Rev 14 §2.14.7）：模拟滤波器锁低时 SWRST 与系统复位都清不掉，恢复序列见上一小节；它与“从机拉住 SDA”的 9 脉冲分支不是一回事。
 
@@ -508,7 +510,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 5. F103 的 PCLK1 是 36 MHz，F407 是 42 MHz。两者在 100 kHz 和 400 kHz 的 CCR、TRISE 各是多少？快速模式算出小数时怎么取整？
 6. 从 0x00 连写 20 字节到 24C02，0x00~0x07 最后各是谁？页写应该怎么写？
 7. SPI Mode 0 的 CPOL/CPHA 各是几，采样沿是哪一个？F103 72 MHz 下 BR=010 是多少 MHz？
-8. 为什么 SPI 读一个字节也要写 DR？OVR 是怎么来的，BSY 为什么要在拉 CS 前等？
+8. 为什么 SPI 读一个字节也要写 DR？OVR 是怎么来的，BSY 为什么要在拉 CS 前等？F407 的 USART1_RX 已占 DMA2 Stream5 时，SPI1_TX 应改走哪条流、哪个通道？
 9. E05 与 E07 各自要留下哪些证据？E07 的 1 kΩ 是从哪里查到的？
 
 <details>
@@ -521,7 +523,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 5. F103：100 kHz 写 CCR=180（0x00B4）、TRISE=37；400 kHz 写 0x801E（CCR=30、F/S=1、DUTY=0）、TRISE=11。F407：100 kHz 写 CCR=210（0x00D2）、TRISE=43；400 kHz 写 0x8023（CCR=35、F/S=1、DUTY=0）、TRISE=13。快速模式先舍小数再加 1，例如 `36×0.3 = 10.8`，写 `10+1 = 11`。
 6. 低 3 位在页内回绕：b0~b7 填 0x00~0x07，b8~b15 又覆盖 0x00~0x07，b16~b19 覆盖 0x00~0x03。最终 0x00~0x07 是 b16 b17 b18 b19 b12 b13 b14 b15。按 8 字节对齐分批写，每页后等 tWR 或用 ACK polling。
 7. Mode 0 是 CPOL=0、CPHA=0：空闲低，第一个上升沿采样，数据在下降沿变化。F103 的 SPI1 在 APB2 72 MHz，BR=010 是 /8，SCK=9 MHz。
-8. 移位环两侧每拍同步交换，不写 DR 主机就没有“料”把从机字节顶出来，所以读也要假写 0xFF。OVR 是上一个字节没读走、新字节又收满时置位；清 OVR 要读 DR 再读 SR，根治是收发成对。BSY 还在忙就拉 CS，最后一字节会被掐断，所以收尾等 BSY=0。
+8. 移位环两侧每拍同步交换，不写 DR 主机就没有“料”把从机字节顶出来，所以读也要假写 0xFF。OVR 是上一个字节没读走、新字节又收满时置位；清 OVR 要读 DR 再读 SR，根治是收发成对。BSY 还在忙就拉 CS，最后一字节会被掐断，所以收尾等 BSY=0。SPI1_TX 选空闲的 DMA2 Stream3、Channel 3，不与 USART1_RX 共用 Stream5。
 9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。E07 的 1 kΩ 是 V1.0.1 原理图上每根线的上拉标称值，不是上板读数。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。
 
 </details>
