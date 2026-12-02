@@ -22,7 +22,7 @@ platforms: [f407, f103, esp32]
 - **旅程导航**：承接[第 15 章](./15-adc-dac-sampling.md)的电压与码值换算。本章落到 E05/E07 的波形解码、寄存器读回与读回数组判据（两板 `hardware_status` 均为 pending）；L2 从「片内模拟」进到「片外两线／四线总线」。
 - **开源读法**：对照 ST 的 `HAL_I2C_Mem_Read()`，看 F103 和 F407 怎样按接收长度设置 ACK/POS、清 ADDR 和发 STOP。
 - **边界**：两平台章加 ESP32 边界。F407 的 I2C1/2/3、42 MHz PCLK1、PB6/PB7 AF4、SR1/SR2 事件链与 SPL 代码来自 S11；F103 的 36 MHz PCLK1、0x801E/0x00B4、PB6/PB7 与重映射来自根书第 07 章；F1 的 BUSY 锁定按 ES096 Rev 14 §2.14.7 与 libopencm3 #1613 核对；F103/F407 的 SPI1 分频、Mode 0、W25Q64 读 ID 来自根书第 08 章与 S12。F1 与 F4 的 I2C 事件寄存器同名同位置，这一点按 RM0008 第 26 章与 RM0090 第 27 章的寄存器名核对；F0/F3/L4 的新 I2C 换成 ISR/ICR/TIMINGR，属于跨系列边界，这里未取手册。E05 的 `hardware_status` 是 pending，E07 同样是 pending，两个实验的记录表都为空；这里没有上板读数，所有“预期”都按预期写。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q64JV Rev K 的页越界、命令与 ID，以及 ES096 Rev 14 §2.14.7 的 F1 BUSY 锁定，已按原件核对。快速模式的 TRISE 取整见 RM0008 与 RM0090 的 `I2C_TRISE` 条目（见「读数来路表」）。
-- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008 与 RM0090 的 I2C 主机接收、`I2C_TRISE`，以及 RM0090 Rev 5 的 F407 I2C 基址与时钟门、`I2C_FLTR` 和 SPI1 DMA 请求表见「读数来路表」。其他手册出处见 DS5319 Rev 20、AT24C02C（DS20006111A）、W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14。
+- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008 与 RM0090 的 I2C 主机接收、`I2C_TRISE`，以及 RM0090 Rev 5 的 F407 I2C 基址与时钟门、`I2C_FLTR` 和 SPI1 DMA 请求表见「读数来路表」。其他规范与手册出处见 NXP UM10204 Rev 7.0、DS5319 Rev 20、AT24C02C（DS20006111A）、W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14。
 
 ## 先做出来
 
@@ -77,7 +77,7 @@ I2C 的 SDA/SCL 都是开漏：器件只能把线拉低，高电平靠上拉电�
 
 模块自带的 10 kΩ 在 100 kHz、100 pF 下刚好够（0.8473×10k×100p = 847 ns），到 400 kHz 就不够了（847 ns > 300 ns）；4.7 kΩ 在 100 pF 下约 398 ns，仍超过 300 ns。DS5319 Rev 20 表 42 的 4.7 kΩ 列只标了 `fPCLK1=36 MHz、VDD_I2C=3.3 V` 下的 SCL 频率与 CCR（400 kHz→0x801E），没有给 Cb；Cb 与上升时间的边界在表 41：Cb≤400 pF、快速模式 tr≤300 ns。按 `0.8473·Rp·Cb` 估算，300 ns 把 4.7 kΩ 的 Cb 压到约 75 pF；所以 4.7 kΩ/400 kHz 不是无条件推荐，实验板上先量上升沿再定值。上拉越小，上升沿越陡，拉低时的灌电流也越大；1 kΩ 能把沿做陡，但不是每颗芯片都愿意吃这份电流。
 
-时钟拉伸和仲裁也来自线与：从机没准备好就按住 SCL，主机放手后发现线没升上去，只能等；两个主机同时发，谁想发 1 却读到 0 谁就退出。两者都不是这里的实验读数，规则来自根书第 07 章与 UM10204 的通行定义，UM10204 原文未核。
+时钟拉伸时，从机把 SCL 保持在低电平，主机释放 SCL 后要等它实际回高才继续。多主机仲裁在 SCL 为高时比较 SDA：发 1 却读到 0 的主机退出仲裁。这两条规则见 UM10204 Rev 7.0 §3.1.8–3.1.9；SCL 释放后仍低时见[失败分支](#失败分支)。
 
 ### 二、地址与方向：0x50 与 0x3C 的两种写法
 
@@ -423,7 +423,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | 快速模式 TRISE 的取整 | [RM0008 Rev 15 §26.6.9](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=776)、[RM0090 Rev 3 §25.6.9](https://dfimg.dfrobot.com/enshop/image/data/DFR0161/NEW/DM00031020RM.pdf#page=735)；ST 的 [F1 HAL](https://github.com/STMicroelectronics/stm32f1xx-hal-driver/blob/3dbdb4e288b3fd60d3d24967c1aac0d892a0f9f4/Inc/stm32f1xx_hal_i2c.h#L658-L659)、[F4 HAL](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Inc/stm32f4xx_hal_i2c.h#L661-L662) | 取整数部分以满足 `tHIGH`；36 MHz 写 11、42 MHz 写 13 | 手册规则 + 源码与复算（非上板读数） |
 | F1/F4 的 SR1/SR2 位号 | S11（SB/ADDR/TXE/BTF）与根书第 07 章（SR1/SR2）；RM0008 第 26 章、RM0090 第 27 章转引 | SB=0、ADDR=1、BTF=2、RXNE=6、TXE=7、AF=10；MSL=0、BUSY=1、TRA=2 | 手册规则（本地未核原件） |
 | F103/F407 的 I2C 寄存器布局 | RM0008 第 26 章；[RM0090 Rev 5 §27.6.10（第 850 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=850)与 [F407 的 `I2C_TypeDef`](https://github.com/STMicroelectronics/cmsis-device-f4/blob/8c79dcf2f1d866d139a5d66240083ae6194b6dd1/Include/stm32f407xx.h#L556-L567) | F103 和 F407 都用 SR1/SR2；F407 无 `FLTR`，该手册条目只适用于 STM32F42xxx/F43xxx | 手册规则 + 源码 |
-| 9 个 SCL 脉冲的总线恢复 | S11、根书第 07 章 | SDA 被拉低时补 SCL 脉冲，最多 9 个，SDA 释放后发 STOP | 手册规则/来源一致 |
+| I2C 总线恢复（Bus clear） | NXP [UM10204 Rev 7.0 §3.1.16（第 19 页）](https://www.nxp.com/docs/en/user-guide/UM10204.pdf#page=19)；[Linux v6.12 的 SCL 读回](https://github.com/torvalds/linux/blob/v6.12/drivers/i2c/i2c-core-base.c#L220-L278) | SCL 卡低走器件复位或重新上电；SDA 卡低且 SCL 能回高时补钟，九拍内若仍不释放，也走复位或重新上电 | 规范 + 源码对照，未上板 |
 | F1 硬件 I2C 的 BUSY 锁定 | ES096 Rev 14 §2.14.7（F103x8/B 中密度，本地已取 PDF）；libopencm3 #1613 复现 | 模拟滤波器锁低时 BUSY 置位；SWRST/系统复位清不掉；先 GPIO 翻转解锁，再 SWRST | 手册规则（原件已核）+ 社区复现 |
 | SPI 移位环与全双工 | S12、根书第 08 章；RM0008 第 25 章/RM0090 第 28 章转引 | 8 拍完成一次字节对调；只读也要假写 | 手册规则 |
 | CPOL/CPHA 四模式与 Mode 0 | S12、根书第 08 章；RM0008 第 25 章/RM0090 第 28 章转引 | Mode 0 = CPOL=0、CPHA=0，第一个上升沿采样 | 手册规则 |
@@ -456,9 +456,9 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | 连写 20 字节后前几个字节变了 | 24C02 页内回绕，超过 8 字节覆盖页首 | 读回 0x00~0x07，对照写入顺序 | 按 8 字节对齐分批写，每页后等 tWR |
 | SCL 频率不是 100/400 kHz | CCR 按错的 PCLK1 算，或 FREQ 没填 | 读 CR2 的 FREQ 与 CCR；量 SCL 周期 | 按实际 PCLK1 重算，F103 36 MHz、F407 42 MHz |
 | 400 kHz 下偶发 NACK | 上拉太大、上升沿超过 300 ns，或 Cb 太大 | 量上升沿与 Cb；换小上拉后是否好转 | 按 t_r≈0.8473·Rp·Cb 重选上拉，或降回 100 kHz |
-| SDA 一直被拉低，START 都发不出去 | 从机还占着总线，主机复位时它没释放 | 量 SDA 空闲电平；SCL 翻转 9 次后 SDA 是否释放 | 用 GPIO 补最多 9 个 SCL 脉冲，SDA 释放后发 STOP，再初始化 I2C |
-| SCL 被从机按住不放 | 从机在拉伸时钟 | SCL 低电平持续超过正常周期；SDA 可能已经释放 | 先等；一直不放就按 9 脉冲恢复，别把拉伸当死锁 |
-| F1 上 I2C 调用一直 BUSY | ES096 §2.14.7：模拟滤波器锁在低电平；上电复位或 ESD 后随机出现 | SCL/SDA 量到高电平，BUSY 仍为 1；SWRST 后 BUSY 依旧 | 按下方“F1 的 BUSY 锁定”十五步恢复；从机拉住 SDA 时才用 9 脉冲 |
+| SDA 卡低、SCL 能回高 | 从机可能还在等未完成事务的时钟 | 主机释放两线后，SCL 为高，SDA 仍低 | 用开漏 GPIO 补最多 9 拍，SDA 释放后再发 STOP；九拍后仍低则复位器件或断电重上电 |
+| SCL 释放后仍低 | 可能是时钟拉伸，也可能是器件或接线异常 | 确认主机已释放 SCL，再量它是否在允许的拉伸时间内回高 | 先等拉伸结束。超时后不补脉冲；查供电、接线和上拉，优先做器件硬件复位，无复位脚则断电重上电 |
+| F1 上 I2C 一直报 BUSY，但两线空闲 | ES096 §2.14.7：模拟滤波器可能在上电复位或 ESD 后锁在低电平 | 空闲时 SCL、SDA 都为高，SWRST 后 BUSY 仍为 1 | 核对下方「F1 的 BUSY 锁定」的勘误，不走 Bus clear |
 | 多主同时发，数据错 | 仲裁丢失后没有重新发起 | 读 SR1 的 ARLO；总线是否被别的机器占着 | 仲裁丢失是正常机制，按 ARLO 处理并重试 |
 | SPI 读回全 0xFF | 没有器件驱动 MISO，CS 没选中，或 MISO 断线 | 量 CS 是否在整个事务期间为低；MISO 是否悬空 | 查 CS 接线与片选逻辑；全 0xFF 先别降速 |
 | SPI 读回全 0x00 | MOSI/MISO 接反，或 CPOL/CPHA 错 | 对调 MOSI/MISO 试；对空闲电平与采样沿 | 按器件手册改模式，Mode 0 是 CPOL=0、CPHA=0 |
@@ -471,6 +471,12 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | W25Q 写不进去或页首数据被改 | 没发 0x06 写使能，或跨页写触发回绕覆盖（W25Q64JV Rev K） | 读状态寄存器 WEL/BUSY；地址低 8 位加长度是否超过 256；页首字节是否变成后发数据 | 每次编程前发 WREN；按页对齐，单页不超过 256 字节 |
 | QMI8658 的 WHO_AM_I 读到 0xFF/0x00 | ESP32 侧地址、GPIO 或上拉不对 | 核对 0x6A、GPIO1/GPIO2；量总线电平 | 查板卡原理图与 IDF 配置；细节归[第 31 章](../v4-platforms/31-esp32-drivers-audio.md) |
 
+### I2C 总线恢复
+
+确认没有别的主机在传输，停用本机 I2C 外设，再用开漏 GPIO 释放两线。只有 SDA 仍低而 SCL 能回高才补钟：每拍先拉低 SCL，再释放，确认 SCL 回高后检查 SDA。SDA 一旦释放就停止补钟。如果某拍释放 SCL 后等不到它回高，或补满 9 拍后 SDA 仍低，就中止，不用推挽强拉高电平。排除接线和供电故障后，优先硬件复位器件；没有复位脚则断电重上电。
+
+两线都能释放后才发 STOP：在 SCL 低时拉低 SDA，释放 SCL 并确认它回高，再释放 SDA。确认两线都回高后交还 I2C 外设。总线恢复空闲，不代表被中断的写入已经成功。
+
 ### F1 的 BUSY 锁定：ES096 §2.14.7
 
 这不是软件清序问题。ES096 Rev 14 §2.14.7 说，I2C 引脚里的模拟滤波器可能在上电复位或 ESD 后锁在低电平：SCL、SDA 线上量到高，滤波器输出却是低，BUSY 因此置位，START 发不出去。此时 SWRST 和系统复位都压不住 BUSY：复位释放后它立刻又置位，因为滤波器输出还没解锁。
@@ -482,7 +488,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 3. 两脚切回复用开漏；置 SWRST 再清 SWRST。
 4. 置 PE，重新初始化 I2C。
 
-[libopencm3 #1613](https://github.com/libopencm3/libopencm3/issues/1613) 在 F103C8T6 上复现了同一现象：报告者按社区给的三步（切开漏、补脉冲、查 BUSY）没有解决，勘误的完整序列还要求 SWRST 与 PE 收尾。先分清两条分支：从机占着 SDA 时用 9 个 SCL 脉冲；SCL/SDA 都量到高而 BUSY 仍为 1 时，才走本节。
+[libopencm3 #1613](https://github.com/libopencm3/libopencm3/issues/1613) 记录了 F103C8T6 上的相同症状。报告者试过社区给的三步（切开漏、补脉冲、查 BUSY），但未能恢复。两线空闲却仍报 BUSY 时，按勘误处理滤波器，不能用 SDA 卡低时的补钟代替。
 
 ## 跨平台边界
 
@@ -500,7 +506,7 @@ I2C1 可用 PB6/PB7 或 PB8/PB9，均为 AF4。换脚时改对应的 GPIO 复用
 
 SPI1 在 APB2，84 MHz 下 BR=000 是 42 MHz、BR=010 是 10.5 MHz；PA4~PA7 是 AF5。STM32F407 的 `SPI1_RX` 可用 DMA2 的 Stream0 或 Stream2，`SPI1_TX` 可用 Stream3 或 Stream5，均用 Channel 3（`CHSEL=3`）。每条流只有一个 `CHSEL` 字段。如果 [USART1_RX](./14-dma.md#读数来路表) 已占 DMA2 Stream5（Channel 4），SPI1_TX 就得另选空闲的 Stream3；通道号不同也不能共用同一条流。
 
-F103 一侧：I2C1/2 在 APB1，I2C1 基址 `0x40005400`，72 MHz 主频下 PCLK1=36 MHz，100 kHz 用 0x00B4（CCR=180、TRISE=37），400 kHz 用 0x801E（CCR=30、F/S=1、DUTY=0），TRISE=11；PB6/PB7 是复位默认，重映射到 PB8/PB9 要先开 AFIO 时钟再配重映射。F1 的 GPIO 配置走 CRL/CRH，没有 AFR；事件寄存器同样是 SR1/SR2。F1 的 BUSY 锁定另有硬件路径（ES096 Rev 14 §2.14.7）：模拟滤波器锁低时 SWRST 与系统复位都清不掉，恢复序列见上一小节；它与“从机拉住 SDA”的 9 脉冲分支不是一回事。
+F103 一侧：I2C1/2 在 APB1，I2C1 基址 `0x40005400`，72 MHz 主频下 PCLK1=36 MHz，100 kHz 用 0x00B4（CCR=180、TRISE=37），400 kHz 用 0x801E（CCR=30、F/S=1、DUTY=0），TRISE=11；PB6/PB7 是复位默认，重映射到 PB8/PB9 要先开 AFIO 时钟。F1 的 GPIO 配置走 CRL/CRH，没有 AFR；事件寄存器同样是 SR1/SR2。F1 的 BUSY 锁定另有硬件路径（ES096 Rev 14 §2.14.7）：模拟滤波器锁低时 SWRST 与系统复位都清不掉，恢复序列见上一节；别与 SDA 卡低而 SCL 能回高时的 Bus clear 混用。
 
 SPI1 在 APB2，72 MHz 下 BR=010 是 9 MHz、BR=000 是 36 MHz；PA4~PA7 是复位默认，SPI1 的 DMA 请求在 DMA1。F103C8 的 SPI/I2C 数量与引脚以 DS5319 为准，这里没有取到原表。
 
@@ -535,6 +541,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 8. 为什么 SPI 读一个字节也要写 DR？OVR 是怎么来的，BSY 为什么要在拉 CS 前等？F407 的 USART1_RX 已占 DMA2 Stream5 时，SPI1_TX 应改走哪条流、哪个通道？
 9. E05 与 E07 各自要留下哪些证据？E07 的 1 kΩ 是从哪里查到的？
 10. F407 从 I2C1 换到 I2C2，基址和时钟使能位各改成什么？能照搬 F42x 的 `FLTR` 配置吗？
+11. SDA 卡低但 SCL 能回高、SCL 释放后仍低、F103 两线空闲却报 BUSY，这三种情况分别怎么处理？
 
 <details>
 <summary>对照答案</summary>
@@ -549,6 +556,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 8. 移位环两侧每拍同步交换，不写 DR 主机就没有“料”把从机字节顶出来，所以读也要假写 0xFF。OVR 是上一个字节没读走、新字节又收满时置位；清 OVR 要读 DR 再读 SR，根治是收发成对。BSY 还在忙就拉 CS，最后一字节会被掐断，所以收尾等 BSY=0。SPI1_TX 选空闲的 DMA2 Stream3、Channel 3，不与 USART1_RX 共用 Stream5。
 9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。E07 的 1 kΩ 是 V1.0.1 原理图上每根线的上拉标称值，不是上板读数。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。
 10. I2C2 基址是 `0x40005800`，先置 `RCC_APB1ENR.I2C2EN`（bit 22），再按选用的 I2C2 引脚配复用。F407 没有 `FLTR` 寄存器，不能照搬。
+11. SDA 卡低且 SCL 能回高：开漏补最多 9 拍，SDA 释放后发 STOP；九拍后仍低就复位器件或断电重上电。SCL 释放后仍低：先等正常拉伸结束，超时不补脉冲，查接线和供电，再按器件条件复位或断电重上电。F103x8/B 空闲时两线都高、SWRST 后 BUSY 仍置位：核对 ES096 §2.14.7，不走 Bus clear。
 
 </details>
 
