@@ -21,8 +21,8 @@ platforms: [f407, f103, esp32]
 - **级别**：L2 数据。证据位置：「测量与证据」与「离开检查」；读完留下 E05/E07 的波形解码、寄存器读回与读回数组。
 - **旅程导航**：承接[第 15 章](./15-adc-dac-sampling.md)的电压与码值换算。本章落到 E05/E07 的波形解码、寄存器读回与读回数组判据（两板 `hardware_status` 均为 pending）；L2 从「片内模拟」进到「片外两线／四线总线」。
 - **开源读法**：对照 `stm32f4xx-hal-driver` 的 `Src/stm32f4xx_hal_i2c.c`，看 `HAL_I2C_Master_Transmit` 怎样写 DR、清 ADDR、等 BTF 收尾；`DevAddress` 的移位约定与 SR1/SR2 语义仍回本章与 RM0008。
-- **边界**：两平台章加 ESP32 边界。F407 的 I2C1/2/3、42 MHz PCLK1、PB6/PB7 AF4、SR1/SR2 事件链与 SPL 代码来自 S11；F103 的 36 MHz PCLK1、0x801E/0x00B4、PB6/PB7 与重映射来自根书第 07 章；F1 的 BUSY 锁定按 ES096 Rev 14 §2.14.7 与 libopencm3 #1613 核对；F103/F407 的 SPI1 分频、Mode 0、W25Q64 读 ID 来自根书第 08 章与 S12。F1 与 F4 的 I2C 事件寄存器同名同位置，这一点按 RM0008 第 26 章与 RM0090 第 27 章的寄存器名核对；F0/F3/L4 的新 I2C 换成 ISR/ICR/TIMINGR，属于跨系列边界，这里未取手册。E05 的 `hardware_status` 是 pending，E07 同样是 pending，两个实验的记录表都为空；这里没有上板读数，所有“预期”都按预期写。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q64JV Rev K 的页越界、命令与 ID，以及 ES096 Rev 14 §2.14.7 的 F1 BUSY 锁定，已按原件核对；TRISE 取整仍是推导/待复核（见「读数来路表」）。
-- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008 与 RM0090 仍转引自上述来源；DS5319 Rev 20、AT24C02C（DS20006111A）、W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14 已取原件，页/节号见「读数来路表」与「失败分支」。
+- **边界**：两平台章加 ESP32 边界。F407 的 I2C1/2/3、42 MHz PCLK1、PB6/PB7 AF4、SR1/SR2 事件链与 SPL 代码来自 S11；F103 的 36 MHz PCLK1、0x801E/0x00B4、PB6/PB7 与重映射来自根书第 07 章；F1 的 BUSY 锁定按 ES096 Rev 14 §2.14.7 与 libopencm3 #1613 核对；F103/F407 的 SPI1 分频、Mode 0、W25Q64 读 ID 来自根书第 08 章与 S12。F1 与 F4 的 I2C 事件寄存器同名同位置，这一点按 RM0008 第 26 章与 RM0090 第 27 章的寄存器名核对；F0/F3/L4 的新 I2C 换成 ISR/ICR/TIMINGR，属于跨系列边界，这里未取手册。E05 的 `hardware_status` 是 pending，E07 同样是 pending，两个实验的记录表都为空；这里没有上板读数，所有“预期”都按预期写。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q64JV Rev K 的页越界、命令与 ID，以及 ES096 Rev 14 §2.14.7 的 F1 BUSY 锁定，已按原件核对。快速模式的 TRISE 取整见 RM0008 与 RM0090 的 `I2C_TRISE` 条目（见「读数来路表」）。
+- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008 与 RM0090 的 `I2C_TRISE` 条目已核正文，其他引用仍按上述来源转引；DS5319 Rev 20、AT24C02C（DS20006111A）、W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14 已取原件，页/节号见「读数来路表」与「失败分支」。
 
 ## 先做出来
 
@@ -33,10 +33,10 @@ platforms: [f407, f103, esp32]
 24C02：0x50 << 1 | 0 = 0xA0（写）    0x50 << 1 | 1 = 0xA1（读）
 SSD1306：0x3C << 1 = 0x78（写）      0x79（读）
 标准模式：CCR = PCLK1 / (2 × SCL)    TRISE = PCLK1[MHz] + 1
-快速模式：CCR = PCLK1 / (3 × SCL)    TRISE ≈ 0.3 × PCLK1[MHz] + 1
+快速模式：CCR = PCLK1 / (3 × SCL)    TRISE = floor(0.3 × PCLK1[MHz]) + 1
 ```
 
-| 平台 | PCLK1 | 100 kHz 的 CCR | TRISE | 400 kHz 的 CCR | 备注 |
+| 平台 | PCLK1 | 100 kHz 的 CCR | 100 kHz 的 TRISE | 400 kHz 的 CCR | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | F103C8 | 36 MHz | 36e6/(2×100e3)=180=`0xB4` | 36+1=37 | 36e6/(3×400e3)=30；加 F/S=1、DUTY=0 得 `0x801E` | 根书第 07 章的工作点；400 kHz 的 ±2% 说法见机制 |
 | F407 | 42 MHz | 42e6/(2×100e3)=210=`0xD2` | 42+1=43 | 42e6/(3×400e3)=35；加 F/S=1 得 `0x8023` | S11 只给了 100 kHz 的 210/43，400 kHz 一行是这里复算 |
@@ -171,16 +171,18 @@ static int i2c_write_byte(uint8_t dev7, uint8_t data)
 
 ### 四、时钟：CCR 与 TRISE 的计算
 
-CCR 不是填目标频率，是填分频数。标准模式 `CCR = PCLK1/(2×SCL)`，快速模式 DUTY=0 时 `CCR = PCLK1/(3×SCL)`；TRISE 填的是 SCL 上升沿最多允许占多少个 PCLK1 周期，标准模式 `PCLK1[MHz]+1`，快速模式约 `0.3×PCLK1[MHz]+1`。
+CCR 不是填目标频率，是填分频数。标准模式 `CCR = PCLK1/(2×SCL)`，快速模式 DUTY=0 时 `CCR = PCLK1/(3×SCL)`。主机的 `TRISE` 用规范给出的 SCL 上升时间上限除以 PCLK1 周期，舍掉小数再加 1。标准模式用 1000 ns，快速模式用 300 ns。`PE=0` 时才能写这个字段。
 
 | 平台 | PCLK1 | 目标 | CCR | 寄存器值 | TRISE |
 | --- | --- | --- | --- | --- | --- |
 | F103C8 | 36 MHz | 100 kHz | 180 | `0x00B4` | 37 |
-| F103C8 | 36 MHz | 400 kHz | 30 | `0x801E`（F/S=1，DUTY=0） | 约 11.8，待复核 |
+| F103C8 | 36 MHz | 400 kHz | 30 | `0x801E`（F/S=1，DUTY=0） | 11 |
 | F407 | 42 MHz | 100 kHz | 210 | `0x00D2` | 43 |
-| F407 | 42 MHz | 400 kHz | 35 | `0x8023`（F/S=1，DUTY=0） | 约 13.6，待复核 |
+| F407 | 42 MHz | 400 kHz | 35 | `0x8023`（F/S=1，DUTY=0） | 13 |
 
-F103 的 0x801E 与 0x00B4 都列在 DS5319 Rev 20 表 42（400 kHz→0x801E，100 kHz→0x00B4）；0x00B4 用公式 36e6/(2×100e3)=180 复算也一致；F407 的 210/43 来自 S11 的 SPL 实算；F407 的 400 kHz 一行和两个快速模式 TRISE 是按公式复算，没有上板读数。快速模式的 TRISE 用 SPL 的整数除法会截成 11/13，按 300 ns 精确算则是 11.8/13.6，差一个 PCLK1 周期；寄存器取整方向以 RM 与实测上升沿为准（待复核）。
+F103 的 0x801E 与 0x00B4 都列在 DS5319 Rev 20 表 42。F407 的 210/43 来自 S11 的 SPL 计算，400 kHz 一行按公式复算。
+
+手册要求舍掉小数，是为了满足 `tHIGH`（SCL 高电平时间）。STM32CubeF1/F4 的 HAL 用整数运算 `(FREQ × 300) / 1000 + 1`，其中 `FREQ` 是用整数 MHz 表示的 PCLK1。写 11 或 13 不会让线上电平爬得更快；总线是否满足 300 ns 上限，还得量 SCL 上升沿。
 
 F407 的 100 kHz 初始化如下；F103 把 `CR2` 改成 36、`CCR` 改成 180、`TRISE` 改成 37，再把 GPIO 配置换成 F1 的 CRL 写法：
 
@@ -404,7 +406,7 @@ E07 是 ESP32-S3 的板载传感器实验，不属于 STM32 的 I2C 外设章，
 | F407 的 210/43 | S11 的 SPL 实算；这里复算 | 42e6/(2×100e3)=210；42+1=43 | 推导（SPL 公式互证） |
 | F407 400 kHz 的 35 | 这里复算 | 42e6/(3×400e3)=35；F/S=1 → 0x8023 | 推导，未上板 |
 | F407 的 I2C 基址与 RCC 时钟门 | 手册常识（RM0090 存储器映射与 RCC 章）；六源与其余行均未覆盖 | I2C1/2/3 = 0x40005400/0x40005800/0x40005C00；APB1ENR bit21/22/23 | 手册常识，本地未核原件 |
-| 快速模式 TRISE 的取整 | 这里按 300 ns 与 SPL 整数除法复算 | 精确 11.8/13.6，SPL 截成 11/13 | 推导，待复核 |
+| 快速模式 TRISE 的取整 | [RM0008 Rev 15 §26.6.9](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=776)、[RM0090 Rev 3 §25.6.9](https://dfimg.dfrobot.com/enshop/image/data/DFR0161/NEW/DM00031020RM.pdf#page=735)；ST 的 [F1 HAL](https://github.com/STMicroelectronics/stm32f1xx-hal-driver/blob/3dbdb4e288b3fd60d3d24967c1aac0d892a0f9f4/Inc/stm32f1xx_hal_i2c.h#L658-L659)、[F4 HAL](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Inc/stm32f4xx_hal_i2c.h#L661-L662) | 取整数部分以满足 `tHIGH`；36 MHz 写 11、42 MHz 写 13 | 手册规则 + 源码与复算（非上板读数） |
 | F1/F4 的 SR1/SR2 位号 | S11（SB/ADDR/TXE/BTF）与根书第 07 章（SR1/SR2）；RM0008 第 26 章、RM0090 第 27 章转引 | SB=0、ADDR=1、BTF=2、RXNE=6、TXE=7、AF=10；MSL=0、BUSY=1、TRA=2 | 手册规则（本地未核原件） |
 | F1/F4 事件寄存器同名 | 这里按 RM0008 与 RM0090 的寄存器表核对 | 两家都是 SR1/SR2；F4 多 FLTR；F0/F3/L4 才换 ISR/ICR | 手册规则（跨系列边界，未展开） |
 | 9 个 SCL 脉冲的总线恢复 | S11、根书第 07 章 | SDA 被拉低时补 SCL 脉冲，最多 9 个，SDA 释放后发 STOP | 手册规则/来源一致 |
@@ -469,11 +471,11 @@ E07 是 ESP32-S3 的板载传感器实验，不属于 STM32 的 I2C 外设章，
 
 ## 跨平台边界
 
-F407 一侧：I2C1/2/3 都在 APB1，基址 `0x40005400`/`0x40005800`/`0x40005C00`，时钟门在 `RCC_APB1ENR` 的 bit21/22/23（手册常识，这里未取 RM0090 原件核对）；168 MHz 主频下 PCLK1=42 MHz，100 kHz 用 CCR=210、TRISE=43，400 kHz 用 CCR=35 加 F/S=1。
+F407 一侧：I2C1/2/3 都在 APB1，基址 `0x40005400`/`0x40005800`/`0x40005C00`，时钟门在 `RCC_APB1ENR` 的 bit21/22/23（地址和时钟门未核手册原件）；168 MHz 主频下 PCLK1=42 MHz，100 kHz 用 CCR=210、TRISE=43，400 kHz 用 CCR=35、F/S=1、TRISE=13。
 
 I2C1 默认 PB6/PB7，AF4；PB8/PB9 也是 AF4，换脚要改 AFR。事件寄存器是 SR1/SR2，F4 额外有 FLTR。SPI1 在 APB2，84 MHz 下 BR=000 是 42 MHz、BR=010 是 10.5 MHz；PA4~PA7 是 AF5，SPI1 的 DMA 请求在 DMA2，不在 DMA1。HAL 与 CMSIS 的宏名绑定 F4 头文件，换库先核对。
 
-F103 一侧：I2C1/2 在 APB1，I2C1 基址 `0x40005400`，72 MHz 主频下 PCLK1=36 MHz，100 kHz 用 0x00B4（CCR=180、TRISE=37），400 kHz 用 0x801E（CCR=30、F/S=1、DUTY=0）；PB6/PB7 是复位默认，重映射到 PB8/PB9 要先开 AFIO 时钟。F1 的 GPIO 配置走 CRL/CRH，没有 AFR；事件寄存器同样是 SR1/SR2。F1 的 BUSY 锁定另有硬件路径（ES096 Rev 14 §2.14.7）：模拟滤波器锁低时 SWRST 与系统复位都清不掉，恢复序列见上一小节；它与“从机拉住 SDA”的 9 脉冲分支不是一回事。
+F103 一侧：I2C1/2 在 APB1，I2C1 基址 `0x40005400`，72 MHz 主频下 PCLK1=36 MHz，100 kHz 用 0x00B4（CCR=180、TRISE=37），400 kHz 用 0x801E（CCR=30、F/S=1、DUTY=0），TRISE=11；PB6/PB7 是复位默认，重映射到 PB8/PB9 要先开 AFIO 时钟再配重映射。F1 的 GPIO 配置走 CRL/CRH，没有 AFR；事件寄存器同样是 SR1/SR2。F1 的 BUSY 锁定另有硬件路径（ES096 Rev 14 §2.14.7）：模拟滤波器锁低时 SWRST 与系统复位都清不掉，恢复序列见上一小节；它与“从机拉住 SDA”的 9 脉冲分支不是一回事。
 
 SPI1 在 APB2，72 MHz 下 BR=010 是 9 MHz、BR=000 是 36 MHz；PA4~PA7 是复位默认，SPI1 的 DMA 请求在 DMA1。F103C8 的 SPI/I2C 数量与引脚以 DS5319 为准，这里没有取到原表。
 
@@ -502,7 +504,7 @@ E07 的 QMI8658 是板载 I2C 器件，SDA=GPIO1、SCL=GPIO2、7 位地址 0x6A�
 2. 7 位地址 0x50 与 0x3C 上线各是什么字节？HAL 的 DevAddress 为什么要左移？
 3. 读 24C02 为什么用重复起始？单字节读的收尾顺序是什么？
 4. 清 ADDR 的法定动作是什么？TXE 与 BTF 差在哪，为什么最后一字节要等 BTF？
-5. F103 36 MHz 与 F407 42 MHz 下，100 kHz 的 CCR/TRISE 各是多少？400 kHz 的 CCR 怎么算？
+5. F103 的 PCLK1 是 36 MHz，F407 是 42 MHz。两者在 100 kHz 和 400 kHz 的 CCR、TRISE 各是多少？快速模式算出小数时怎么取整？
 6. 从 0x00 连写 20 字节到 24C02，0x00~0x07 最后各是谁？页写应该怎么写？
 7. SPI Mode 0 的 CPOL/CPHA 各是几，采样沿是哪一个？F103 72 MHz 下 BR=010 是多少 MHz？
 8. 为什么 SPI 读一个字节也要写 DR？OVR 是怎么来的，BSY 为什么要在拉 CS 前等？
@@ -515,11 +517,11 @@ E07 的 QMI8658 是板载 I2C 器件，SDA=GPIO1、SCL=GPIO2、7 位地址 0x6A�
 2. 0x50<<1=0xA0（写）/0xA1（读）；0x3C<<1=0x78（写）/0x79（读）。HAL 的 DevAddress 要的是已经左移一位的 8 位值；把 7 位地址原样传进去，线上叫的是另一个地址（0x3C 会变成 0x1E）。
 3. 重复起始让“写字地址”和“读数据”留在同一对 START/STOP 之间，别的主机没有插入机会；根书第 07 章说有些器件会在 STOP 后丢掉刚写入的寄存器地址，这是未逐器件核对的来源说法，这里的 24C02 地址指针并不因 STOP 复位。单字节读的顺序是清 ADDR、关 ACK、置 STOP、读 DR；多字节在倒数第二个字节后关 ACK、最后一个字节前置 STOP。
 4. 先读 SR1、再读 SR2。TXE 只说 DR 空了、可以塞下一个字节；BTF 说移位寄存器也空了、整个字节已经出总线。最后一字节只等 TXE 就 STOP 会把它拦腰截断。
-5. F103：100 kHz 的 CCR=36e6/(2×100e3)=180（0xB4），TRISE=36+1=37；400 kHz 的 CCR=36e6/(3×400e3)=30，加 F/S=1、DUTY=0 得 0x801E。F407：100 kHz 的 CCR=42e6/(2×100e3)=210（0xD2），TRISE=42+1=43；400 kHz 的 CCR=42e6/(3×400e3)=35，加 F/S=1 得 0x8023。
+5. F103：100 kHz 写 CCR=180（0x00B4）、TRISE=37；400 kHz 写 0x801E（CCR=30、F/S=1、DUTY=0）、TRISE=11。F407：100 kHz 写 CCR=210（0x00D2）、TRISE=43；400 kHz 写 0x8023（CCR=35、F/S=1、DUTY=0）、TRISE=13。快速模式先舍小数再加 1，例如 `36×0.3 = 10.8`，写 `10+1 = 11`。
 6. 低 3 位在页内回绕：b0~b7 填 0x00~0x07，b8~b15 又覆盖 0x00~0x07，b16~b19 覆盖 0x00~0x03。最终 0x00~0x07 是 b16 b17 b18 b19 b12 b13 b14 b15。按 8 字节对齐分批写，每页后等 tWR 或用 ACK polling。
 7. Mode 0 是 CPOL=0、CPHA=0：空闲低，第一个上升沿采样，数据在下降沿变化。F103 的 SPI1 在 APB2 72 MHz，BR=010 是 /8，SCK=9 MHz。
 8. 移位环两侧每拍同步交换，不写 DR 主机就没有“料”把从机字节顶出来，所以读也要假写 0xFF。OVR 是上一个字节没读走、新字节又收满时置位；清 OVR 要读 DR 再读 SR，根治是收发成对。BSY 还在忙就拉 CS，最后一字节会被掐断，所以收尾等 BSY=0。
-9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对；TRISE 取整仍待复核。
+9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。E07 的板载上拉阻值仍需查原理图。
 
 </details>
 
