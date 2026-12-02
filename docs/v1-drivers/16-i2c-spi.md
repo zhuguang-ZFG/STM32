@@ -341,7 +341,13 @@ static uint8_t spi_xfer(uint8_t b)
 }
 ```
 
-收尾还要等 BSY=0 再拉高 CS：TXE 早就置位了，移位寄存器可能还在发最后几拍，提前拉 CS 会把最后一字节掐断。
+#### SPI 收尾：何时拉高 CS
+
+本章的 F407 双线全双工主机，手写轮询在读走最后一个接收字节后，先等 `TXE=1`，再等 `BSY=0`。裸发送 DMA 的 `DMA TC` 只说明最后一项已写入 `SPI_DR`，仍要按这个顺序等。分段传输时，从写 DR 到 BSY 置位有延迟，只读到一次 `BSY=0` 不够。若还要用接收缓冲，须另外确认接收 DMA 已经搬完。
+
+ST F4 HAL（`6ef30cf0`）的阻塞 `HAL_SPI_Transmit()` 和 `HAL_SPI_TransmitReceive()` 在完成上述等待后才成功返回 `HAL_OK`。`HAL_SPI_Transmit_DMA()` 和 `HAL_SPI_TransmitReceive_DMA()` 返回 `HAL_OK` 只表示已启动；普通模式下，成功完成回调才在这段等待之后执行。循环 DMA 的回调只标记缓冲区进度，不等 SPI 停下来。
+
+GPIO 片选仍由应用控制：确认传输结束后，满足从机规定的 CS 保持时间再拉高。超时或错误不算传完。这里的 `SPI_SR.BSY` 表示 SPI 外设是否忙，不是下面 W25Q 状态寄存器里的内部写入 `BUSY`。
 
 ### W25Q64：读 ID 与写入边界
 
@@ -440,13 +446,15 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | W25Q 命令与 BUSY 位 | W25Q64JV Rev K 第 22–23 页指令表与 §7.1；S12、根书第 08 章 | 0x9F/0x05/0x06/0x02/0x03/0x20；BUSY=S0（bit0） | 手册规则（Rev K 已核） |
 | W25Q 页越界行为 | W25Q64JV Rev K（2021-03-10）第 35 页；S12 的“不回绕”不能套到该版本 | 地址低 8 位不为 0 且时钟数超过本页剩余长度时回绕到页首；超过 256 字节覆盖已发数据 | 手册规则（Rev K 原件已核；其他版次另核） |
 | STM32F407 的 SPI1 DMA 请求 | RM0090 Rev 5 [表 43（第 304 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=304)、[表 44（第 305 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=305) | DMA1 无此请求；DMA2 的 Channel 3：RX 可用 Stream0 或 Stream2，TX 可用 Stream3 或 Stream5 | 手册规则，未上板 |
+| F407 的 SPI 主机发送收尾 | [RM0090 Rev 5 §28.3.8–28.3.9（第 873–874 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=873)；ST F4 HAL 的[收尾函数](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L3617-L3657)、[发送 DMA 回调](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L2689-L2738)与[收发 DMA 回调](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L2835-L2907) | 发送 DMA TC 不等于线上传完；主机收尾先等 TXE，再等 BSY；循环 DMA 不走这个收尾 | 手册和静态源码，未上板 |
+| F407 SPI 的 OVR 清除 | [RM0090 Rev 5 §28.3.10（第 876 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=876)；ST F4 HAL 的 [`__HAL_SPI_CLEAR_OVRFLAG`](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Inc/stm32f4xx_hal_spi.h#L430-L436) | 先读 DR，再读 SR | 手册和静态源码，未上板 |
 | E05 的读数 | E05 | `hardware_status: pending`，记录表为空 | 待做实验 |
 | E07 的板载 I2C 上拉 | 立创实战派 ESP32-S3 V1.0.1 [原理图第 1 页](https://wiki.lckfb.com/storage/images/zh-hans/szpi-esp32s3/open-source-hardware/index/index_20241021_093556.png)的 I2C 区、[工程 BOM](https://oshwhub.com/li-chuang-kai-fa-ban/li-chuang-shi-zhan-pai-esp32-s3-kai-fa-ban#2) | SDA（GPIO1）的 R4、SCL（GPIO2）的 R6 各为 1 kΩ，接 3.3 V | 原理图标称，非上板读数 |
 | E07 的读数 | E07 | `hardware_status: pending`，记录表为空；WHO_AM_I 0x05 与 Z≈1g 是预期 | 待做实验 |
 
 手册、原理图、源码与算术不能代替板上读数：算术能证明 0x50<<1=0xA0，不能证明某块板上的 AT24C02 真的回了 ACK；位定义能证明清 ADDR 要读 SR1 再读 SR2，不能证明波形上第 9 拍真的是低。要补上后者，得按 E05/E07 的台架留下分析仪解码、寄存器读回和读回数组。
 
-测验来自 MCU 书的 `s11-i2c` 与 `s12-spi`，I2C 状态位题按手册订正。题解里的“实测”仍不是上板记录。
+测验来自 MCU 书的 `s11-i2c` 与 `s12-spi`，I2C 状态位与 SPI 收尾题按手册和源码订正。题解里的“实测”仍不是上板记录。
 
 <QuizBank chapter="s11-i2c" />
 
@@ -471,8 +479,8 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | SPI 读回全 0xFF | 没有器件驱动 MISO，CS 没选中，或 MISO 断线 | 量 CS 是否在整个事务期间为低；MISO 是否悬空 | 查 CS 接线与片选逻辑；全 0xFF 先别降速 |
 | SPI 读回全 0x00 | MOSI/MISO 接反，或 CPOL/CPHA 错 | 对调 MOSI/MISO 试；对空闲电平与采样沿 | 按器件手册改模式，Mode 0 是 CPOL=0、CPHA=0 |
 | 读 ID 整体错一位 | CPHA 配成第二沿，或模式与器件不符 | 逻辑分析仪看第一个采样沿的位置 | 改 CPHA；W25Q64 用 Mode 0 或 Mode 3 |
-| 两条命令粘成一条 | CS 一直没有拉高 | 看 CS 在两条命令之间是否有上升沿 | 每条事务结束拉高 CS；等 BSY=0 再拉 |
-| 最后一字节被掐断 | BSY 还在忙就拉高 CS | 读 SR 的 BSY；CS 上升沿是否早于最后一个 SCK 沿 | 等 BSY=0 再拉 CS |
+| 两条命令粘成一条 | CS 一直没有拉高 | 看 CS 在两条命令之间是否有上升沿 | 每笔事务确认 SPI 发完后，按器件时序拉高 CS |
+| 最后一字节被掐断 | 把 TXE 或裸发送 DMA TC 当作线上已传完，提前拉高 GPIO CS | 看 CS 上升沿是否早于最后一个 SCK 沿，或不满足从机的 CS 保持时间 | 手写驱动先等 TXE=1，再等 BSY=0；用 HAL 时等对应路径成功收尾，再按器件时序拉高 CS |
 | 只写不读，之后收不到数据 | 接收溢出 OVR | 读 SR 的 OVR；代码是否每次写 DR 都读 DR | 收发成对；读 DR 再读 SR 清 OVR |
 | 多从机时两个器件同时说话 | 两个 CS 同时为低 | 看两根 CS 的电平 | 一次只拉低一个 CS；MISO 未被选中时应高阻 |
 | 主模式突然不发了，SPE 被清 | NSS 被外部拉低触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 单主机用 SSM=1、SSI=1，片选走 GPIO |
@@ -531,11 +539,11 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 | 仓库 | 文件 | 看什么 |
 | --- | --- | --- |
 | [STMicroelectronics/stm32f4xx-hal-driver](https://github.com/STMicroelectronics/stm32f4xx-hal-driver) | `Inc/stm32f4xx_hal_i2c.h` + `Src/stm32f4xx_hal_i2c.c` | `__HAL_I2C_CLEAR_ADDRFLAG` 按 SR1→SR2 清 ADDR；`HAL_I2C_Mem_Read()` 在 1、2 和多字节分支分别安排 ACK、POS 与清 ADDR 的顺序 |
-| [STMicroelectronics/stm32f4xx-hal-driver](https://github.com/STMicroelectronics/stm32f4xx-hal-driver) | `Src/stm32f4xx_hal_spi.c` | `HAL_SPI_TransmitReceive`（`stm32f4xx_hal_spi.c:1140`）的收发对读循环；全库只有从机模式的 errata 才等 BSY（`:3576-3634`）——主模式「等 BSY=0 再拉 CS」没有任何库替你做 |
+| [STMicroelectronics/stm32f4xx-hal-driver](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/tree/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90) | `Src/stm32f4xx_hal_spi.c` | 阻塞 [`HAL_SPI_TransmitReceive()`](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L1354-L1379) 在返回前调用 `SPI_EndRxTxTransaction()`；普通 DMA 也用它，主机分支先等 TXE，再等 BSY 清零。GPIO CS 仍由应用控制 |
 | [libopencm3/libopencm3](https://github.com/libopencm3/libopencm3) | `lib/stm32/common/i2c_common_v1.c` | `i2c_set_clock_frequency`（`i2c_common_v1.c:199`）/`i2c_set_ccr`（`:262`）/`i2c_send_start`（`:80`）/`i2c_send_7bit_address`（`:297`）：CCR、FREQ、地址移位全部拆成独立函数，「7 位还是 8 位首字节」在 `i2c_send_7bit_address` 的形参注释里就有答案 |
 | [STMicroelectronics/STM32CubeF4](https://github.com/STMicroelectronics/STM32CubeF4) | `Projects/STM32F4-Discovery/Examples/I2C/I2C_TwoBoards_RestartComIT/Src/main.c` | 官方重复起始样例：读事务用 Sr 不落 STOP——对照「读回旧数据」分支里「读事务中间多了 STOP」的写法差别 |
 
-`__HAL_I2C_CLEAR_ADDRFLAG` 会放行地址阶段，不能拿它轮询 ADDR；接收时要到对应分支才调用。等 BTF/BSY 的收尾在所有实现里都是显式的：HAL 只在从机 SPI 的 errata 路径等 BSY，主模式的 CS 时序永远归你。7 位地址左移的约定在 libopencm3 的 `i2c_send_7bit_address` 里写得最直白（函数内部 `<<1`），而 HAL 要求调用方已经移好——同一个器件在两家库里的「地址参数」含义不同，这是跨库移植最容易踩的一处。
+`__HAL_I2C_CLEAR_ADDRFLAG` 会放行地址阶段，不能拿它轮询 ADDR；接收时要到对应分支才调用。`i2c_send_7bit_address()` 在 libopencm3 内部左移一位，HAL 则要求调用方先移位。换库时，同一个器件的地址参数也要重查。
 
 ## 离开检查
 
@@ -546,7 +554,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 5. F103 的 PCLK1 是 36 MHz，F407 是 42 MHz。两者在 100 kHz 和 400 kHz 的 CCR、TRISE 各是多少？快速模式算出小数时怎么取整？
 6. 从 0x00 连写 20 字节到 24C02，0x00~0x07 最后各是谁？页写应该怎么写？
 7. SPI Mode 0 的 CPOL/CPHA 各是几，采样沿是哪一个？F103 72 MHz 下 BR=010 是多少 MHz？
-8. 为什么 SPI 读一个字节也要写 DR？OVR 是怎么来的，BSY 为什么要在拉 CS 前等？F407 的 USART1_RX 已占 DMA2 Stream5 时，SPI1_TX 应改走哪条流、哪个通道？
+8. SPI 为什么收发成对，OVR 怎么清？裸发送 DMA TC 后能否立即拉高 GPIO 片选？F407 的 USART1_RX 已占 DMA2 Stream5 时，SPI1_TX 用哪条流、哪个通道？
 9. E05 与 E07 各自要留下哪些证据？E07 的 1 kΩ 是从哪里查到的？
 10. F407 从 I2C1 换到 I2C2，基址和时钟使能位各改成什么？能照搬 F42x 的 `FLTR` 配置吗？
 11. SDA 卡低但 SCL 能回高、SCL 释放后仍低、F103 两线空闲却报 BUSY，这三种情况分别怎么处理？
@@ -561,7 +569,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 5. F103：100 kHz 写 CCR=180（0x00B4）、TRISE=37；400 kHz 写 0x801E（CCR=30、F/S=1、DUTY=0）、TRISE=11。F407：100 kHz 写 CCR=210（0x00D2）、TRISE=43；400 kHz 写 0x8023（CCR=35、F/S=1、DUTY=0）、TRISE=13。快速模式先舍小数再加 1，例如 `36×0.3 = 10.8`，写 `10+1 = 11`。
 6. 低 3 位在页内回绕：b0~b7 填 0x00~0x07，b8~b15 又覆盖 0x00~0x07，b16~b19 覆盖 0x00~0x03。最终 0x00~0x07 是 b16 b17 b18 b19 b12 b13 b14 b15。按 8 字节对齐分批写，每页后等 tWR 或用 ACK polling。
 7. Mode 0 是 CPOL=0、CPHA=0：空闲低，第一个上升沿采样，数据在下降沿变化。F103 的 SPI1 在 APB2 72 MHz，BR=010 是 /8，SCK=9 MHz。
-8. 移位环两侧每拍同步交换，不写 DR 主机就没有“料”把从机字节顶出来，所以读也要假写 0xFF。OVR 是上一个字节没读走、新字节又收满时置位；清 OVR 要读 DR 再读 SR，根治是收发成对。BSY 还在忙就拉 CS，最后一字节会被掐断，所以收尾等 BSY=0。SPI1_TX 选空闲的 DMA2 Stream3、Channel 3，不与 USART1_RX 共用 Stream5。
+8. 主机发送哑字节来产生读时钟；上一个接收字节没读走，新字节到达就会置 OVR，先读 DR 再读 SR 清除。裸发送 DMA TC 不等于线上传完：先等 TXE=1，再等 BSY=0，才按器件时序拉高 GPIO 片选。SPI1_TX 选空闲的 DMA2 Stream3、Channel 3。
 9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。E07 的 1 kΩ 是 V1.0.1 原理图上每根线的上拉标称值，不是上板读数。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。
 10. I2C2 基址是 `0x40005800`，先置 `RCC_APB1ENR.I2C2EN`（bit 22），再按选用的 I2C2 引脚配复用。F407 没有 `FLTR` 寄存器，不能照搬。
 11. SDA 卡低且 SCL 能回高：开漏补最多 9 拍，SDA 释放后发 STOP；九拍后仍低就复位器件或断电重上电。SCL 释放后仍低：先等正常拉伸结束，超时不补脉冲，查接线和供电，再按器件条件复位或断电重上电。F103x8/B 空闲时两线都高、SWRST 后 BUSY 仍置位：核对 ES096 §2.14.7，不走 Bus clear。
