@@ -17,12 +17,12 @@ platforms: [f407, f103, esp32]
 ## 本章罗盘
 
 - **问题**：I2C 的 START/STOP/ACK 在电平上怎么定义，为什么数据只能在 SCL 低区变？7 位地址 0x50 上线为什么变成 0xA0/0xA1，0x3C 又为什么常被写成 0x78，读 EEPROM 为什么必须用重复起始、先 STOP 再 START 会丢什么？事件与时钟一侧：F1 与 F4 的 I2C 事件寄存器都叫 SR1/SR2 吗，SB/ADDR/TXE/BTF 各在哪一位，清 ADDR 为什么必须先读 SR1 再读 SR2，CCR/TRISE 怎么从 36 MHz 与 42 MHz 算到 100 kHz 和 400 kHz？EEPROM 的页写与等待：24C02 的 8 字节页写越界后到底盖掉谁，tWR 与 ACK polling 怎么配合？SPI 一侧：移位环为什么“发即是收”，CPOL/CPHA 四种模式里 Mode 0 到底在哪个沿采样，F103 的 72 MHz 与 F407 的 84 MHz 下 BR 分频各能跑多快？最后是实验：E05 与 E07 两块板子各自该量什么，哪些数还只是来源说法？
-- **交付**：能写出 7 位地址与 R/W 拼成的首字节，能把 0x50 与 0x3C 两种写法互转；能按 SR1/SR2 的事件顺序写出一次写事务和一次重复起始读事务，知道 TXE 与 BTF 的分工；能按 PCLK1 算出 F103/F407 的 CCR 与 TRISE；能按 24C02 的页内回绕算出 20 字节连写的最终落点，能用 ACK polling 等 tWR；能配出 Mode 0 的 SPI 主机，按 BR 表选 9 MHz 或 10.5 MHz，能读出 W25Q64 的 0xEF4017 并解释 rx[0] 为什么不是厂商号；能按现象把 NACK、SDA 卡低、ADDR 不清、模式错配、OVR、BSY 提前拉 CS 分到不同的检查动作；能按 E05/E07 的台架留下波形、寄存器和读回记录。
+- **交付**：能写出 7 位地址与 R/W 拼成的首字节，能把 0x50 与 0x3C 两种写法互转；能按 SR1/SR2 的事件顺序写出一次写事务和一次重复起始读事务，知道 TXE 与 BTF 的分工；能按 PCLK1 算出 F103/F407 的 CCR 与 TRISE；能按 24C02 的页内回绕算出 20 字节连写的最终落点，能用 ACK polling 等 tWR；能配出 Mode 0 的 SPI 主机，按 BR 表选 9 MHz 或 10.5 MHz，能读出 W25Q64JV-IQ/JQ 的 0xEF4017（IM/JM 是 0xEF7017）并解释 rx[0] 为什么不是厂商号；能按现象把 NACK、SDA 卡低、ADDR 不清、模式错配、OVR、BSY 提前拉 CS 分到不同的检查动作；能按 E05/E07 的台架留下波形、寄存器和读回记录。
 - **级别**：L2 数据。证据位置：「测量与证据」与「离开检查」；读完留下 E05/E07 的波形解码、寄存器读回与读回数组。
 - **旅程导航**：承接[第 15 章](./15-adc-dac-sampling.md)的电压与码值换算。本章落到 E05/E07 的波形解码、寄存器读回与读回数组判据（两板 `hardware_status` 均为 pending）；L2 从「片内模拟」进到「片外两线／四线总线」。
 - **开源读法**：对照 `stm32f4xx-hal-driver` 的 `Src/stm32f4xx_hal_i2c.c`，看 `HAL_I2C_Master_Transmit` 怎样写 DR、清 ADDR、等 BTF 收尾；`DevAddress` 的移位约定与 SR1/SR2 语义仍回本章与 RM0008。
-- **边界**：两平台章加 ESP32 边界。F407 的 I2C1/2/3、42 MHz PCLK1、PB6/PB7 AF4、SR1/SR2 事件链与 SPL 代码来自 S11；F103 的 36 MHz PCLK1、0x801E/0x00B4、PB6/PB7 与重映射、F1 的硬件 I2C 卡忙经验来自根书第 07 章；F103/F407 的 SPI1 分频、Mode 0、W25Q64 读 ID 来自根书第 08 章与 S12。F1 与 F4 的 I2C 事件寄存器同名同位置，这一点按 RM0008 第 26 章与 RM0090 第 27 章的寄存器名核对；F0/F3/L4 的新 I2C 换成 ISR/ICR/TIMINGR，属于跨系列边界，这里未取手册。E05 的 `hardware_status` 是 pending，E07 同样是 pending，两个实验的记录表都为空；这里没有上板读数，所有“预期”都按预期写。AT24C02 的 tWR、W25Q 的页越界行为、DS5319 表 42 的 4.7 kΩ 条件、F1 的卡忙说法都有待复核，正文逐处标注。
-- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008、RM0090、DS5319、AT24C02 与 W25Q64 数据手册均转引自上述来源，这里没有取到手册原件。
+- **边界**：两平台章加 ESP32 边界。F407 的 I2C1/2/3、42 MHz PCLK1、PB6/PB7 AF4、SR1/SR2 事件链与 SPL 代码来自 S11；F103 的 36 MHz PCLK1、0x801E/0x00B4、PB6/PB7 与重映射来自根书第 07 章；F1 的 BUSY 锁定按 ES096 Rev 14 §2.14.7 与 libopencm3 #1613 核对；F103/F407 的 SPI1 分频、Mode 0、W25Q64 读 ID 来自根书第 08 章与 S12。F1 与 F4 的 I2C 事件寄存器同名同位置，这一点按 RM0008 第 26 章与 RM0090 第 27 章的寄存器名核对；F0/F3/L4 的新 I2C 换成 ISR/ICR/TIMINGR，属于跨系列边界，这里未取手册。E05 的 `hardware_status` 是 pending，E07 同样是 pending，两个实验的记录表都为空；这里没有上板读数，所有“预期”都按预期写。AT24C02 的 tWR、DS5319 表 42 的 4.7 kΩ 条件仍是来源说法，待复核；W25Q64JV Rev K 的页越界、命令与 ID，以及 ES096 Rev 14 §2.14.7 的 F1 BUSY 锁定，已按原件核对（见「读数来路表」）。
+- **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008、RM0090、DS5319 与 AT24C02 手册仍转引自上述来源；W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14 已取原件，页/节号见「读数来路表」与「失败分支」。
 
 ## 先做出来
 
@@ -322,13 +322,13 @@ static uint8_t spi_xfer(uint8_t b)
 
 ### W25Q64：读 ID 与写入边界
 
-W25Q64 的读 ID 是链路自检：发 0x9F，再发三个 0xFF 顶出三个字节，正确值是 `0xEF 0x40 0x17`：0xEF 是 Winbond，0x40 是存储器类型，0x17 是 64 Mbit 容量。`rx[0]` 是发命令那 8 拍同时移进来的，不是厂商号；ID 要从 `rx[1]` 开始拼。
+W25Q64 的读 ID 是链路自检：发 0x9F，再发三个 0xFF 顶出三个字节，W25Q64JV-IQ/JQ 的正确值是 `0xEF 0x40 0x17`：0xEF 是 Winbond，0x40 是存储器类型，0x17 是 64 Mbit 容量；IM/JM 尾缀的 JEDEC ID 是 `0xEF 0x70 0x17`。`rx[0]` 是发命令那 8 拍同时移进来的，不是厂商号；ID 要从 `rx[1]` 开始拼。
 
 ![手绘：W25Q64 读 ID 时 MOSI 发 9F FF FF FF，MISO 的 rx[0] 忽略，rx[1..3] 才是 EF 40 17（原理示意，非实拍）](/images/ch16-jedec-byte-lanes.png)
 
 *四个字节共用一次连续 CS 低电平；发送命令时收到的第一字节不是厂商号。*
 
-页编程 0x02 之前必须先发 0x06 写使能，CS 拉高后 WEL 才生效；编程/擦除期间状态寄存器 0x05 的 BUSY（bit0）为 1，只能轮询等它清零。S12 说 W25Q 页内不回绕、越界丢弃，Winbond 常见手册写页内回绕，两个说法冲突；这里按“不跨页、先算好 `(addr & 0xFF) + len ≤ 256`”写，越界行为以具体型号手册为准（待复核）。
+页编程 0x02 之前必须先发 0x06 写使能，CS 拉高后 WEL 才生效；编程/擦除期间状态寄存器 0x05 的 BUSY（bit0）为 1，只能轮询等它清零。W25Q64JV Rev K（2021-03-10）第 35 页写明：地址低 8 位不为 0 时，只要时钟数超过本页剩余长度，地址就回绕到页首；超过 256 字节同样回绕并覆盖已发数据。S12 的“不回绕、越界丢弃”与该版本不符。代码仍按 `(addr & 0xFF) + len ≤ 256` 限制在一页内：跨页不会把多出的字节丢掉，而是回绕覆盖页首。
 
 | 动作 | 命令 | 关键点 |
 | --- | --- | --- |
@@ -408,13 +408,13 @@ E07 是 ESP32-S3 的板载传感器实验，不属于 STM32 的 I2C 外设章，
 | F1/F4 的 SR1/SR2 位号 | S11（SB/ADDR/TXE/BTF）与根书第 07 章（SR1/SR2）；RM0008 第 26 章、RM0090 第 27 章转引 | SB=0、ADDR=1、BTF=2、RXNE=6、TXE=7、AF=10；MSL=0、BUSY=1、TRA=2 | 手册规则（本地未核原件） |
 | F1/F4 事件寄存器同名 | 这里按 RM0008 与 RM0090 的寄存器表核对 | 两家都是 SR1/SR2；F4 多 FLTR；F0/F3/L4 才换 ISR/ICR | 手册规则（跨系列边界，未展开） |
 | 9 个 SCL 脉冲的总线恢复 | S11、根书第 07 章 | SDA 被拉低时补 SCL 脉冲，最多 9 个，SDA 释放后发 STOP | 手册规则/来源一致 |
-| F1 硬件 I2C 易卡忙 | 根书第 07 章 | 从机拉住 SDA 时 F1 外设容易卡在忙状态 | 来源说法，待复核 |
+| F1 硬件 I2C 的 BUSY 锁定 | ES096 Rev 14 §2.14.7（F103x8/B 中密度，本地已取 PDF）；libopencm3 #1613 复现 | 模拟滤波器锁低时 BUSY 置位；SWRST/系统复位清不掉；先 GPIO 翻转解锁，再 SWRST | 手册规则（原件已核）+ 社区复现 |
 | SPI 移位环与全双工 | S12、根书第 08 章；RM0008 第 25 章/RM0090 第 28 章转引 | 8 拍完成一次字节对调；只读也要假写 | 手册规则 |
 | CPOL/CPHA 四模式与 Mode 0 | S12、根书第 08 章；RM0008 第 25 章/RM0090 第 28 章转引 | Mode 0 = CPOL=0、CPHA=0，第一个上升沿采样 | 手册规则 |
 | F103/F407 的 BR 表 | 根书第 08 章（72 MHz）、S12（84 MHz）；这里复算 | 000~111 = /2…/256；F103 9 MHz、F407 10.5 MHz 对应 BR=010 | 推导/手册规则 |
-| W25Q64 的 0xEF4017 | 根书第 08 章、S12 | 厂商 0xEF、类型 0x40、容量 0x17；64 Mbit | 来源说法（Winbond 手册未核） |
-| W25Q 命令与 BUSY 位 | S12、根书第 08 章 | 0x9F/0x05/0x06/0x02/0x03/0x20；BUSY=bit0 | 来源说法，待 Winbond 手册复核 |
-| W25Q 页越界行为 | S12 写“不回绕”；Winbond 常见手册写页内回绕 | 两来源冲突；这里只按“不跨页”预防 | 来源说法冲突，待复核 |
+| W25Q64 的 0xEF4017 | W25Q64JV Rev K 第 22 页（Manufacturer and Device Identification）；根书第 08 章、S12 | IQ/JQ 是 0xEF4017，IM/JM 是 0xEF7017；0x17 对应 64 Mbit | 手册规则（Rev K 已核） |
+| W25Q 命令与 BUSY 位 | W25Q64JV Rev K 第 22–23 页指令表与 §7.1；S12、根书第 08 章 | 0x9F/0x05/0x06/0x02/0x03/0x20；BUSY=S0（bit0） | 手册规则（Rev K 已核） |
+| W25Q 页越界行为 | W25Q64JV Rev K（2021-03-10）第 35 页；S12 的“不回绕”不成立 | 地址低 8 位不为 0 且时钟数超过本页剩余长度时回绕到页首；超过 256 字节覆盖已发数据 | 手册规则（原件已核） |
 | F407 的 SPI1 在 DMA2 | S12 引 S8 的结论 | SPI1 的 DMA 请求不在 DMA1 | 来源说法（S8 表未核） |
 | E05 的读数 | E05 | `hardware_status: pending`，记录表为空 | 待做实验 |
 | E07 的读数 | E07 | `hardware_status: pending`，记录表为空；WHO_AM_I 0x05 与 Z≈1g 是预期 | 待做实验 |
@@ -441,7 +441,7 @@ E07 是 ESP32-S3 的板载传感器实验，不属于 STM32 的 I2C 外设章，
 | 400 kHz 下偶发 NACK | 上拉太大、上升沿超过 300 ns，或 Cb 太大 | 量上升沿与 Cb；换小上拉后是否好转 | 按 t_r≈0.8473·Rp·Cb 重选上拉，或降回 100 kHz |
 | SDA 一直被拉低，START 都发不出去 | 从机还占着总线，主机复位时它没释放 | 量 SDA 空闲电平；SCL 翻转 9 次后 SDA 是否释放 | 用 GPIO 补最多 9 个 SCL 脉冲，SDA 释放后发 STOP，再初始化 I2C |
 | SCL 被从机按住不放 | 从机在拉伸时钟 | SCL 低电平持续超过正常周期；SDA 可能已经释放 | 先等；一直不放就按 9 脉冲恢复，别把拉伸当死锁 |
-| F1 上 I2C 调用一直 BUSY | 根书说的 F1 硬件 I2C 卡忙，或总线没释放 | 读 SR2 的 BUSY；SDA/SCL 电平 | 走总线恢复；仍不行再考虑软件模拟（来源说法，待复核） |
+| F1 上 I2C 调用一直 BUSY | ES096 §2.14.7：模拟滤波器锁在低电平；上电复位或 ESD 后随机出现 | SCL/SDA 量到高电平，BUSY 仍为 1；SWRST 后 BUSY 依旧 | 按下方“F1 的 BUSY 锁定”十五步恢复；从机拉住 SDA 时才用 9 脉冲 |
 | 多主同时发，数据错 | 仲裁丢失后没有重新发起 | 读 SR1 的 ARLO；总线是否被别的机器占着 | 仲裁丢失是正常机制，按 ARLO 处理并重试 |
 | SPI 读回全 0xFF | 没有器件驱动 MISO，CS 没选中，或 MISO 断线 | 量 CS 是否在整个事务期间为低；MISO 是否悬空 | 查 CS 接线与片选逻辑；全 0xFF 先别降速 |
 | SPI 读回全 0x00 | MOSI/MISO 接反，或 CPOL/CPHA 错 | 对调 MOSI/MISO 试；对空闲电平与采样沿 | 按器件手册改模式，Mode 0 是 CPOL=0、CPHA=0 |
@@ -451,8 +451,21 @@ E07 是 ESP32-S3 的板载传感器实验，不属于 STM32 的 I2C 外设章，
 | 只写不读，之后收不到数据 | 接收溢出 OVR | 读 SR 的 OVR；代码是否每次写 DR 都读 DR | 收发成对；读 DR 再读 SR 清 OVR |
 | 多从机时两个器件同时说话 | 两个 CS 同时为低 | 看两根 CS 的电平 | 一次只拉低一个 CS；MISO 未被选中时应高阻 |
 | 主模式突然不发了，SPE 被清 | NSS 被外部拉低触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 单主机用 SSM=1、SSI=1，片选走 GPIO |
-| W25Q 写不进去 | 没发 0x06 写使能，或页越界 | 读状态寄存器 WEL/BUSY；地址低 8 位加长度是否超过 256 | 每次编程前发 WREN；按页对齐 |
+| W25Q 写不进去或页首数据被改 | 没发 0x06 写使能，或跨页写触发回绕覆盖 | 读状态寄存器 WEL/BUSY；地址低 8 位加长度是否超过 256；页首字节是否变成后发数据 | 每次编程前发 WREN；按页对齐，单页不超过 256 字节 |
 | QMI8658 的 WHO_AM_I 读到 0xFF/0x00 | ESP32 侧地址、GPIO 或上拉不对 | 核对 0x6A、GPIO1/GPIO2；量总线电平 | 查板卡原理图与 IDF 配置；细节归[第 31 章](../v4-platforms/31-esp32-drivers-audio.md) |
+
+### F1 的 BUSY 锁定：ES096 §2.14.7
+
+这不是软件清序问题。ES096 Rev 14 §2.14.7 说，I2C 引脚里的模拟滤波器可能在上电复位或 ESD 后锁在低电平：SCL、SDA 线上量到高，滤波器输出却是低，BUSY 因此置位，START 发不出去。此时 SWRST 和系统复位都压不住 BUSY：复位释放后它立刻又置位，因为滤波器输出还没解锁。
+
+勘误给的 15 步压成四段：
+
+1. 清 PE，停掉 I2C 外设。
+2. 把 SCL、SDA 切成通用开漏输出并写 1，读 IDR 确认两脚都为高；再依次拉低 SDA、拉低 SCL、拉高 SCL、拉高 SDA，每步读 IDR 核对电平。这一步强制一次跳变，让滤波器重新采样。
+3. 两脚切回复用开漏；置 SWRST 再清 SWRST。
+4. 置 PE，重新初始化 I2C。
+
+[libopencm3 #1613](https://github.com/libopencm3/libopencm3/issues/1613) 在 F103C8T6 上复现了同一现象：报告者按社区给的三步（切开漏、补脉冲、查 BUSY）没有解决，勘误的完整序列还要求 SWRST 与 PE 收尾。先分清两条分支：从机占着 SDA 时用 9 个 SCL 脉冲；SCL/SDA 都量到高而 BUSY 仍为 1 时，才走本节。
 
 ## 跨平台边界
 
@@ -460,7 +473,7 @@ F407 一侧：I2C1/2/3 都在 APB1，基址 `0x40005400`/`0x40005800`/`0x40005C0
 
 I2C1 默认 PB6/PB7，AF4；PB8/PB9 也是 AF4，换脚要改 AFR。事件寄存器是 SR1/SR2，F4 额外有 FLTR。SPI1 在 APB2，84 MHz 下 BR=000 是 42 MHz、BR=010 是 10.5 MHz；PA4~PA7 是 AF5，SPI1 的 DMA 请求在 DMA2，不在 DMA1。HAL 与 CMSIS 的宏名绑定 F4 头文件，换库先核对。
 
-F103 一侧：I2C1/2 在 APB1，I2C1 基址 `0x40005400`，72 MHz 主频下 PCLK1=36 MHz，100 kHz 用 0x00B4（CCR=180、TRISE=37），400 kHz 用 0x801E（CCR=30、F/S=1、DUTY=0）；PB6/PB7 是复位默认，重映射到 PB8/PB9 要先开 AFIO 时钟。F1 的 GPIO 配置走 CRL/CRH，没有 AFR；事件寄存器同样是 SR1/SR2。根书把 F1 硬件 I2C 在从机拉住 SDA 时的卡忙列为经验现象，属于来源说法，待复核。
+F103 一侧：I2C1/2 在 APB1，I2C1 基址 `0x40005400`，72 MHz 主频下 PCLK1=36 MHz，100 kHz 用 0x00B4（CCR=180、TRISE=37），400 kHz 用 0x801E（CCR=30、F/S=1、DUTY=0）；PB6/PB7 是复位默认，重映射到 PB8/PB9 要先开 AFIO 时钟。F1 的 GPIO 配置走 CRL/CRH，没有 AFR；事件寄存器同样是 SR1/SR2。F1 的 BUSY 锁定另有硬件路径（ES096 Rev 14 §2.14.7）：模拟滤波器锁低时 SWRST 与系统复位都清不掉，恢复序列见上一小节；它与“从机拉住 SDA”的 9 脉冲分支不是一回事。
 
 SPI1 在 APB2，72 MHz 下 BR=010 是 9 MHz、BR=000 是 36 MHz；PA4~PA7 是复位默认，SPI1 的 DMA 请求在 DMA1。F103C8 的 SPI/I2C 数量与引脚以 DS5319 为准，这里没有取到原表。
 
@@ -506,7 +519,7 @@ E07 的 QMI8658 是板载 I2C 器件，SDA=GPIO1、SCL=GPIO2、7 位地址 0x6A�
 6. 低 3 位在页内回绕：b0~b7 填 0x00~0x07，b8~b15 又覆盖 0x00~0x07，b16~b19 覆盖 0x00~0x03。最终 0x00~0x07 是 b16 b17 b18 b19 b12 b13 b14 b15。按 8 字节对齐分批写，每页后等 tWR 或用 ACK polling。
 7. Mode 0 是 CPOL=0、CPHA=0：空闲低，第一个上升沿采样，数据在下降沿变化。F103 的 SPI1 在 APB2 72 MHz，BR=010 是 /8，SCK=9 MHz。
 8. 移位环两侧每拍同步交换，不写 DR 主机就没有“料”把从机字节顶出来，所以读也要假写 0xFF。OVR 是上一个字节没读走、新字节又收满时置位；清 OVR 要读 DR 再读 SR，根治是收发成对。BSY 还在忙就拉 CS，最后一字节会被掐断，所以收尾等 BSY=0。
-9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。tWR、W25Q 页越界行为、DS5319 表 42 的 4.7 kΩ 条件、F1 卡忙说法、W25Q 命令细节现在还是来源说法，待复核。
+9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。tWR 与 DS5319 表 42 的 4.7 kΩ 条件现在还是来源说法；W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。
 
 </details>
 
