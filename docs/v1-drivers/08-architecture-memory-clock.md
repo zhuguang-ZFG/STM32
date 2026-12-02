@@ -11,6 +11,13 @@ platforms: [f407, f103, gd32]
 
 照片：Teardown Central，[CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0)，[Wikimedia Commons 原图页](https://commons.wikimedia.org/wiki/File:STM32F4_Discovery_(9067300323).jpg)；本地仅重压缩。
 
+**一句话直觉**：先按段基址找到门牌，再沿时钟树把电送到门口。
+
+| | 相似点 | 失效点 |
+| --- | --- | --- |
+| 地址与总线 | 段基址加偏移得到外设地址；位带把一位映射成一个字，单次写原子 | 段或总线选错（CCM 走不通）时写的不是目标；位带别名算错会改到邻居 |
+| 时钟与提频 | 选 HSE/HSI，算 M/N/P/Q，按六步切 PLL，Flash 等待周期随频率加 | HSE 未起振就切 PLL 会卡死；先提频后补等待周期会取指出错；APB 分频会改定时器时钟 |
+
 ## 本章罗盘
 
 - **问题**：为什么 GPIOA 的地址是 `0x4002_0000`，而不是别的数？一次取指、一次外设寄存器读、一次 DMA 搬运，在总线矩阵上各走哪条线，为什么 CCM 那条路走不通？位带为什么能把一个位变成一个字的原子写？HSI、HSE、LSI、LSE 四个时钟源各管什么？8MHz 晶振怎样手算出 M/N/P/Q 并落到 168MHz？提频六步为什么必须按这个顺序执行？F103 的 8MHz 到 72MHz 又为什么是另一套乘法？
