@@ -370,7 +370,7 @@ W25Q64 的读 ID 是链路自检：发 0x9F，再发三个 0xFF 顶出三个字�
 
 片选用软件 GPIO 最可控：一个逻辑事务（命令+地址+数据）包在一次 CS 低电平里，多从机各一根 CS，MISO 只在被选中时驱动，选中谁完全由软件决定。
 
-F1/F4 的硬件 NSS 在 SSOE=1 时是“SPE=1 期间 NSS 一直输出低”，一整串事务期间保持连续低电平，没有逐字节或逐帧的脉冲；逐帧 NSS 脉冲（NSSP）是 F0/F3/L4 才有的能力。主模式忘配 SSOE 又让 NSS 被外部拉低，会触发 MODF，SPE 被硬件清掉、MSTR 降级。单主机裸跑的标准姿势是 `SSM=1、SSI=1`，片选走 GPIO。
+F1/F4 的硬件 NSS 要 `SSM=0` 且 `SSOE=1`：`SPE=1` 后 NSS 就拉低，保持到 SPI 关闭（`SPE=0`），整串事务是连续低电平，没有逐字节或逐帧脉冲。F1/F4 没有 NSSP 位；逐帧 NSS 脉冲是 F0/F3/L4 等较新系列才有的能力。MODF 的触发条件不止“忘配 SSOE”：主模式下，`SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，都会置 MODF；硬件随即清 `SPE` 和 `MSTR`，器件退回从机。恢复时先让 NSS 回高，再读 SR、写 CR1 清 MODF；MODF 未清前，硬件不允许重新置 `SPE`/`MSTR`。单主机裸跑的标准姿势是 `SSM=1、SSI=1`，片选走 GPIO。
 
 I2C 与 SPI 的分工可以压成一张表：
 
@@ -448,6 +448,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | STM32F407 的 SPI1 DMA 请求 | RM0090 Rev 5 [表 43（第 304 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=304)、[表 44（第 305 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=305) | DMA1 无此请求；DMA2 的 Channel 3：RX 可用 Stream0 或 Stream2，TX 可用 Stream3 或 Stream5 | 手册规则，未上板 |
 | F407 的 SPI 主机发送收尾 | [RM0090 Rev 5 §28.3.8–28.3.9（第 873–874 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=873)；ST F4 HAL 的[收尾函数](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L3617-L3657)、[发送 DMA 回调](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L2689-L2738)与[收发 DMA 回调](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L2835-L2907) | 发送 DMA TC 不等于线上传完；主机收尾先等 TXE，再等 BSY；循环 DMA 不走这个收尾 | 手册和静态源码，未上板 |
 | F407 SPI 的 OVR 清除 | [RM0090 Rev 5 §28.3.10（第 876 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=876)；ST F4 HAL 的 [`__HAL_SPI_CLEAR_OVRFLAG`](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Inc/stm32f4xx_hal_spi.h#L430-L436) | 先读 DR，再读 SR | 手册和静态源码，未上板 |
+| F1/F4 的硬件 NSS 与 MODF | [RM0008 Rev 15 §25.3.1（第 693–694 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=693)、[§25.3.10（第 712 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=712)、[§25.5.2 SSOE（第 735 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=735)；[RM0090 Rev 5 §28.3.1（第 855–856 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=855)、[§28.3.10（第 876 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=876)、[§28.5.2 SSOE（第 899 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=899) | `SSM=0、SSOE=1`：NSS 从 `SPE=1` 起保持低到关闭；MODF 清 `SPE`/`MSTR`，恢复要 NSS 回高→读 SR→写 CR1 | 手册规则（已核） |
 | E05 的读数 | E05 | `hardware_status: pending`，记录表为空 | 待做实验 |
 | E07 的板载 I2C 上拉 | 立创实战派 ESP32-S3 V1.0.1 [原理图第 1 页](https://wiki.lckfb.com/storage/images/zh-hans/szpi-esp32s3/open-source-hardware/index/index_20241021_093556.png)的 I2C 区、[工程 BOM](https://oshwhub.com/li-chuang-kai-fa-ban/li-chuang-shi-zhan-pai-esp32-s3-kai-fa-ban#2) | SDA（GPIO1）的 R4、SCL（GPIO2）的 R6 各为 1 kΩ，接 3.3 V | 原理图标称，非上板读数 |
 | E07 的读数 | E07 | `hardware_status: pending`，记录表为空；WHO_AM_I 0x05 与 Z≈1g 是预期 | 待做实验 |
@@ -483,7 +484,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | 最后一字节被掐断 | 把 TXE 或裸发送 DMA TC 当作线上已传完，提前拉高 GPIO CS | 看 CS 上升沿是否早于最后一个 SCK 沿，或不满足从机的 CS 保持时间 | 手写驱动先等 TXE=1，再等 BSY=0；用 HAL 时等对应路径成功收尾，再按器件时序拉高 CS |
 | 只写不读，之后收不到数据 | 接收溢出 OVR | 读 SR 的 OVR；代码是否每次写 DR 都读 DR | 收发成对；读 DR 再读 SR 清 OVR |
 | 多从机时两个器件同时说话 | 两个 CS 同时为低 | 看两根 CS 的电平 | 一次只拉低一个 CS；MISO 未被选中时应高阻 |
-| 主模式突然不发了，SPE 被清 | NSS 被外部拉低触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 单主机用 SSM=1、SSI=1，片选走 GPIO |
+| 主模式突然不发了，SPE/MSTR 被清 | `SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 先让 NSS 回高，读 SR 再写 CR1 清 MODF，之后才能重置 SPE/MSTR；单主机用 SSM=1、SSI=1，片选走 GPIO |
 | W25Q 写不进去或页首数据被改 | 没发 0x06 写使能，或跨页写触发回绕覆盖（W25Q64JV Rev K） | 读状态寄存器 WEL/BUSY；地址低 8 位加长度是否超过 256；页首字节是否变成后发数据 | 每次编程前发 WREN；按页对齐，单页不超过 256 字节 |
 | QMI8658 的 WHO_AM_I 读到 0xFF/0x00 | ESP32 侧地址、GPIO 或上拉不对 | 核对 0x6A、GPIO1/GPIO2；量总线电平 | 查板卡原理图与 IDF 配置；细节归[第 31 章](../v4-platforms/31-esp32-drivers-audio.md) |
 
@@ -559,6 +560,8 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 10. F407 从 I2C1 换到 I2C2，基址和时钟使能位各改成什么？能照搬 F42x 的 `FLTR` 配置吗？
 11. SDA 卡低但 SCL 能回高、SCL 释放后仍低、F103 两线空闲却报 BUSY，这三种情况分别怎么处理？
 
+12. SPI 主机把 NSS 配成硬件输入（`SSM=0、SSOE=0`），运行中 NSS 被拉低。MODF 会改动哪些位？清标志和恢复发送的顺序是什么？
+
 <details>
 <summary>对照答案</summary>
 
@@ -573,6 +576,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。E07 的 1 kΩ 是 V1.0.1 原理图上每根线的上拉标称值，不是上板读数。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。
 10. I2C2 基址是 `0x40005800`，先置 `RCC_APB1ENR.I2C2EN`（bit 22），再按选用的 I2C2 引脚配复用。F407 没有 `FLTR` 寄存器，不能照搬。
 11. SDA 卡低且 SCL 能回高：开漏补最多 9 拍，SDA 释放后发 STOP；九拍后仍低就复位器件或断电重上电。SCL 释放后仍低：先等正常拉伸结束，超时不补脉冲，查接线和供电，再按器件条件复位或断电重上电。F103x8/B 空闲时两线都高、SWRST 后 BUSY 仍置位：核对 ES096 §2.14.7，不走 Bus clear。
+12. MODF 置位，硬件清 `SPE` 和 `MSTR`，器件退回从机。恢复时先让 NSS 回高，再读或写 SR、随后写 CR1 清 MODF；MODF 未清前硬件不允许重新置 `SPE`/`MSTR`，清完再按原配置使能。用 GPIO 片选时配 `SSM=1、SSI=1` 可从源头避开。
 
 </details>
 

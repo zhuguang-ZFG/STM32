@@ -44,7 +44,18 @@
         "D. 关闭 MISO 方向以节省一个 GPIO"
       ],
       "answer": 1,
-      "a": "SSM=1 时 NSS 由 SSI 位内部提供，SSI=1 即\"一直没人选我\"；这是\"软件片选 + 硬件免疫\"的组合拳。反面教材：主模式忘配 SSOE 而 NSS 又被外部拉低 → MODF（SR bit5），SPE 被清、MSTR 降级——一个静默的\"我咋不发了\"。"
+      "a": "SSM=1 时 NSS 由 SSI 位内部提供，SSI=1 即\"一直没人选我\"；这是\"软件片选 + 硬件免疫\"的组合拳。反面教材：主模式 SSM=0、SSOE=0，NSS 输入被外部拉低 → MODF（SR bit5），硬件清 SPE 和 MSTR，器件退回从机——一个静默的\"我咋不发了\"。"
+    },
+    {
+      "q": "SPI 主机把 NSS 配成硬件输入（SSM=0、SSOE=0），运行中 NSS 被拉低。MODF 触发后会发生什么？",
+      "options": [
+        "A. 只置 MODF，SPE 与 MSTR 保持，数据继续发",
+        "B. 置 MODF，硬件清 SPE 和 MSTR，SPI 退回从机；NSS 回高后读 SR、写 CR1 才能清标志",
+        "C. 置 OVR，接收缓冲丢一个字节",
+        "D. NSS 自动切成输出低，主机继续发"
+      ],
+      "answer": 1,
+      "a": "MODF 是主模式冲突：硬件清 SPE 和 MSTR，器件退回从机，输出随即停掉。清标志要先让 NSS 回高，再读或写 SR、随后写 CR1；MODF 未清前重新置 SPE/MSTR 无效。只用 GPIO 片选时配 SSM=1、SSI=1，从源头避开 MODF。"
     },
     {
       "q": "F407 用 SPI1 做全双工 DMA 传输，片选走 GPIO。请求在哪个 DMA 控制器？手写驱动在发送 DMA TC 后怎么收尾？",
