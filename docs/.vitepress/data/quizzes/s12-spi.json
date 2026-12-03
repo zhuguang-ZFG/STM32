@@ -77,7 +77,7 @@
         "D. 只要把 CPHA 改成 0，NSS 就会自动逐帧脉冲"
       ],
       "answer": 1,
-      "a": "NSSP 在 F0/F3/L4 的 SPI_CR2 bit3，且要求 CPHA=0；F1/F4 没有 NSSP，想要逐帧脉冲只能换系列或回到 GPIO 片选。RM0091 第 652 页正文有一处误写成 SPIx_CR1，寄存器表在第 676–677 页明确是 SPI_CR2，按表写。"
+      "a": "NSSP 在 F0/F3/L4 的 SPI_CR2 bit3；F1/F4 没有 NSSP，想要逐帧脉冲只能换系列或回到 GPIO 片选。RM0091 内部有两处笔误：第 652 页正文写成 SPIx_CR1（寄存器表第 676–677 页是 SPI_CR2 bit3），第 646 页第 8 步写 CHPA=1（第 652 页和 F3/L4 的功能段写 CPHA=0），按具体 RM 与芯片验证。"
     }
   ]
 }

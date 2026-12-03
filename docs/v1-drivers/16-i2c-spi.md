@@ -16,8 +16,8 @@ platforms: [f407, f103, esp32]
 
 ## 本章罗盘
 
-- **问题**：I2C 的 START/STOP/ACK 在电平上怎么定义，为什么数据只能在 SCL 低区变？7 位地址 0x50 上线为什么变成 0xA0/0xA1，0x3C 又为什么常被写成 0x78，读 EEPROM 为什么必须用重复起始、先 STOP 再 START 会丢什么？事件与时钟一侧：F1 与 F4 的 I2C 事件寄存器都叫 SR1/SR2 吗，SB/ADDR/TXE/BTF 各在哪一位，清 ADDR 为什么必须先读 SR1 再读 SR2，CCR/TRISE 怎么从 36 MHz 与 42 MHz 算到 100 kHz 和 400 kHz？EEPROM 的页写与等待：24C02 的 8 字节页写越界后到底盖掉谁，tWR 与 ACK polling 怎么配合？SPI 一侧：移位环为什么“发即是收”，CPOL/CPHA 四种模式里 Mode 0 到底在哪个沿采样，F103 的 72 MHz 与 F407 的 84 MHz 下 BR 分频各能跑多快？最后是实验：E05 与 E07 两块板子各自该量什么，哪些数还只是来源说法？
-- **交付**：能写出 7 位地址与 R/W 拼成的首字节，能把 0x50 与 0x3C 两种写法互转；能按 SR1/SR2 的事件顺序写出一次写事务和一次重复起始读事务，知道 TXE 与 BTF 的分工；能按 PCLK1 算出 F103/F407 的 CCR 与 TRISE；能按 24C02 的页内回绕算出 20 字节连写的最终落点，能用 ACK polling 等 tWR；能配出 Mode 0 的 SPI 主机，按 BR 表选 9 MHz 或 10.5 MHz，能读出 W25Q64JV-IQ/JQ 的 0xEF4017（IM/JM 是 0xEF7017）并解释 rx[0] 为什么不是厂商号；能按现象把 NACK、SDA 卡低、ADDR 不清、模式错配、OVR、BSY 提前拉 CS 分到不同的检查动作；能按 E05/E07 的台架留下波形、寄存器和读回记录。
+- **问题**：I2C 的 START/STOP/ACK 在电平上怎么定义，为什么数据只能在 SCL 低区变？7 位地址 0x50 上线为什么变成 0xA0/0xA1，0x3C 又为什么常被写成 0x78，读 EEPROM 为什么必须用重复起始、先 STOP 再 START 会丢什么？事件与时钟一侧：F1 与 F4 的 I2C 事件寄存器都叫 SR1/SR2 吗，SB/ADDR/TXE/BTF 各在哪一位，清 ADDR 为什么必须先读 SR1 再读 SR2，CCR/TRISE 怎么从 36 MHz 与 42 MHz 算到 100 kHz 和 400 kHz？EEPROM 的页写与等待：24C02 的 8 字节页写越界后到底盖掉谁，tWR 与 ACK polling 怎么配合？SPI 一侧：移位环为什么“发即是收”，CPOL/CPHA 四种模式里 Mode 0 到底在哪个沿采样，F103 的 72 MHz 与 F407 的 84 MHz 下 BR 分频各能跑多快？F0/F3/L4 的 I2C 为什么不能照搬 SR1/SR2，SPI 的 NSSP 又只在哪几个系列有？最后是实验：E05 与 E07 两块板子各自该量什么，哪些数还只是来源说法？
+- **交付**：能写出 7 位地址与 R/W 拼成的首字节，能把 0x50 与 0x3C 两种写法互转；能按 SR1/SR2 的事件顺序写出一次写事务和一次重复起始读事务，知道 TXE 与 BTF 的分工；能按 PCLK1 算出 F103/F407 的 CCR 与 TRISE；能按 24C02 的页内回绕算出 20 字节连写的最终落点，能用 ACK polling 等 tWR；能配出 Mode 0 的 SPI 主机，按 BR 表选 9 MHz 或 10.5 MHz，能读出 W25Q64JV-IQ/JQ 的 0xEF4017（IM/JM 是 0xEF7017）并解释 rx[0] 为什么不是厂商号；能按现象把 NACK、SDA 卡低、ADDR 不清、模式错配、OVR、BSY 提前拉 CS 分到不同的检查动作；能按目标 RM 判断 I2C 是 `SR1/SR2 + CCR/TRISE` 还是 `ISR/ICR/TIMINGR`，知道 `NSSP` 在 F0/F3/L4 的 `SPI_CR2` bit3、F1/F4 没有；能按 E05/E07 的台架留下波形、寄存器和读回记录。
 - **级别**：L2 数据。证据位置：「测量与证据」与「离开检查」；读完留下 E05/E07 的波形解码、寄存器读回与读回数组。
 - **旅程导航**：承接[第 15 章](./15-adc-dac-sampling.md)的电压与码值换算。本章落到 E05/E07 的波形解码、寄存器读回与读回数组判据（两板 `hardware_status` 均为 pending）；L2 从「片内模拟」进到「片外两线／四线总线」。
 - **开源读法**：对照 ST 的 `HAL_I2C_Mem_Read()`，看 F103 和 F407 怎样按接收长度设置 ACK/POS、清 ADDR 和发 STOP。
@@ -487,7 +487,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | 只写不读，之后收不到数据 | 接收溢出 OVR | 读 SR 的 OVR；代码是否每次写 DR 都读 DR | 收发成对；读 DR 再读 SR 清 OVR |
 | 多从机时两个器件同时说话 | 两个 CS 同时为低 | 看两根 CS 的电平 | 一次只拉低一个 CS；MISO 未被选中时应高阻 |
 | 主模式突然不发了，SPE/MSTR 被清 | `SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 先让 NSS 回高，读 SR 再写 CR1 清 MODF，之后才能重置 SPE/MSTR；单主机用 SSM=1、SSI=1，片选走 GPIO |
-| 换到 F0/F3/L4 后 I2C 事件位对不上，或 SPI 没有逐帧 NSS 脉冲 | 沿用了 F1/F4 的 `SR1/SR2`、`CCR/TRISE`；`NSSP` 在 F1/F4 不存在 | 查目标系列寄存器表：F0/F3/L4 是 `ISR/ICR/TIMINGR`，`NSSP` 在 `SPI_CR2` bit3 | 按目标系列重写初始化和事件分支，不能只改基址 |
+| 换到 F0/F3/L4 后 I2C 事件位对不上，或 SPI 没有逐帧 NSS 脉冲 | 沿用了 F1/F4 的 `SR1/SR2`、`CCR/TRISE`；`NSSP` 在 F1/F4 不存在 | 对照「跨平台边界」的寄存器表与对应 RM（§24.7/§28.7/§38.9） | 按目标系列重写初始化和事件分支，不能只改基址 |
 | W25Q 写不进去或页首数据被改 | 没发 0x06 写使能，或跨页写触发回绕覆盖（W25Q64JV Rev K） | 读状态寄存器 WEL/BUSY；地址低 8 位加长度是否超过 256；页首字节是否变成后发数据 | 每次编程前发 WREN；按页对齐，单页不超过 256 字节 |
 | QMI8658 的 WHO_AM_I 读到 0xFF/0x00 | ESP32 侧地址、GPIO 或上拉不对 | 核对 0x6A、GPIO1/GPIO2；量总线电平 | 查板卡原理图与 IDF 配置；细节归[第 31 章](../v4-platforms/31-esp32-drivers-audio.md) |
 
@@ -539,6 +539,8 @@ I2C 的寄存器模型在这里分叉，SPI 的 `NSSP` 也在这道分水岭上�
 | F0 | `CR1/CR2/OAR1/OAR2/TIMINGR/TIMEOUTR/ISR/ICR/PECR/RXDR/TXDR` | RM0091 §24.7（TIMINGR p565、ISR p567、ICR p570） | 有，`SPI_CR2` bit3（p676–677） |
 | F3 | 同 F0 | RM0316 §28.7（p881/883/885） | 有，`SPI_CR2` bit3（p1005–1006） |
 | L4 | 同 F0 | RM0394 §38.9（p1207/1209/1211） | 有，`SPI_CR2` bit3（p1354–1355） |
+
+表按 RM0091（F05xxx）、RM0316（F3）、RM0394（L4）的寄存器表整理；具体子型号的寄存器有无以该型号对应 RM 为准。
 
 F0/F3/L4 没有 `SR1/SR2`，也没有 `CCR/TRISE`：事件位在 `ISR`，清标志写 `ICR`，SCL 时序由 `TIMINGR` 的 `PRESC/SCLL/SCLH/SDADEL/SCLDEL` 一起决定。把 F1/F4 的 `CCR=210、TRISE=43` 原样搬过去，寄存器名先对不上；就算按偏移硬写，线上频率和建立/保持时间也不是原值。`NSSP` 只在 `SPI_CR2` bit3；F1/F4 没有这一位，想要逐帧 NSS 脉冲只能换系列或回到 GPIO 片选。
 
