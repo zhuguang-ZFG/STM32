@@ -479,7 +479,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | F407 SPI 的 OVR 清除 | [RM0090 Rev 5 §28.3.10（第 876 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=876)；ST F4 HAL 的 [`__HAL_SPI_CLEAR_OVRFLAG`](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Inc/stm32f4xx_hal_spi.h#L430-L436) | 先读 DR，再读 SR | 手册和静态源码，未上板 |
 | F1/F4 的硬件 NSS 与 MODF | [RM0008 Rev 15 §25.3.1（第 693–694 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=693)、[§25.3.10（第 712 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=712)、[§25.5.2 SSOE（第 735 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=735)；[RM0090 Rev 5 §28.3.1（第 855–856 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=855)、[§28.3.10（第 876 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=876)、[§28.5.2 SSOE（第 899 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=899) | `SSM=0、SSOE=1`：NSS 从 `SPE=1` 起保持低到关闭；MODF 清 `SPE`/`MSTR`，恢复要 NSS 回高→读 SR→写 CR1 | 手册规则（已核） |
 | F0/F3/L4 的 I2C 寄存器分水岭 | [RM0091 Rev 10 §26.7（TIMINGR p691、ISR p693、ICR p695）](https://www.st.com/resource/en/reference_manual/dm00031936.pdf)、[RM0316 Rev 10 §28.9（p886/888/890）](https://www.st.com/resource/en/reference_manual/dm00043574.pdf)、[RM0394 Rev 5 §38.9（p1207/1209/1211）](https://www.st.com/resource/en/reference_manual/rm0394.pdf) | 三系列都没有 `SR1/SR2` 与 `CCR/TRISE`；事件/清标志/时序改用 `ISR/ICR/TIMINGR` | 手册规则 / 原始已核 |
-| F0/F3/L4 的 SPI NSSP | RM0091 Rev 10 §28.9.2 p816–817；RM0316 Rev 10 §30.9.2 p1010–1011；RM0394 Rev 5 §41.6.2 p1354–1355 | `NSSP` 在 `SPI_CR2` bit3；F1/F4 无此位；RM0091 Rev 10 p777 初始化步骤把 `CPHA` 拼成 `CHPA`，按 p790 功能段与 p816 寄存器表配 `CPHA=0` | 手册规则 / 原始已核 |
+| F0/F3/L4 的 SPI NSSP | RM0091 Rev 10 §28.9.2 p816–817；RM0316 Rev 10 §30.9.2 p1010–1011；RM0394 Rev 5 §41.6.2 p1354–1355 | `NSSP` 在 `SPI_CR2` bit3，仅主模式、`CPHA=0`、`FRF=0` 时有效，且只能在 `SPE=0` 时改；F1/F4 无此位；RM0091 Rev 10 p777 初始化步骤把 `CPHA` 拼成 `CHPA`，按 p790 功能段与 p816 寄存器表配 `CPHA=0` | 手册规则 / 原始已核 |
 | E05 的读数 | E05 | `hardware_status: pending`，记录表为空 | 待做实验 |
 | E07 的板载 I2C 上拉 | 立创实战派 ESP32-S3 V1.0.1 [原理图第 1 页](https://wiki.lckfb.com/storage/images/zh-hans/szpi-esp32s3/open-source-hardware/index/index_20241021_093556.png)的 I2C 区、[工程 BOM](https://oshwhub.com/li-chuang-kai-fa-ban/li-chuang-shi-zhan-pai-esp32-s3-kai-fa-ban#2) | SDA（GPIO1）的 R4、SCL（GPIO2）的 R6 各为 1 kΩ，接 3.3 V | 原理图标称，非上板读数 |
 | E07 的读数 | E07 | `hardware_status: pending`，记录表为空；WHO_AM_I 0x05 与 Z≈1g 是预期 | 待做实验 |
@@ -518,7 +518,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | SPI 命令后多出 `0x00`，ID 或数据整体错位 | F0/F3/L4 的 SPI 带 FIFO，8 位帧下 16 位写 `DR` 会一次压入两帧，高字节也发出去 | 数 CS 低电平期间的 SCK 拍数；把 `DR` 改回字节访问后是否恢复 | 8 位帧按字节访问；要打包就成对写，并单独处理末尾奇数字节 |
 | 多从机时两个器件同时说话 | 两个 CS 同时为低 | 看两根 CS 的电平 | 一次只拉低一个 CS；MISO 未被选中时应高阻 |
 | 主模式突然不发了，SPE/MSTR 被清 | `SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 先让 NSS 回高（`SSM=1` 时置 `SSI=1`），读 SR 再写 CR1 清 MODF，之后才能重置 SPE/MSTR；单主机用 SSM=1、SSI=1，片选走 GPIO |
-| 换到 F0/F3/L4 后 I2C 事件位对不上，或 SPI 没有逐帧 NSS 脉冲 | 沿用了 F1/F4 的 `SR1/SR2`、`CCR/TRISE`；`NSSP` 在 F1/F4 不存在 | 对照「跨平台边界」的寄存器表与对应 RM（§26.7/§28.9/§38.9） | 按目标系列重写初始化和事件分支，不能只改基址 |
+| 换到 F0/F3/L4 后 I2C 事件位对不上，或 SPI 没有逐帧 NSS 脉冲 | 沿用了 F1/F4 的 `SR1/SR2`、`CCR/TRISE`；`NSSP` 在 F1/F4 不存在，或在 `CPHA=1`/TI 模式下置了也不生效 | 对照「跨平台边界」的寄存器表与对应 RM（§26.7/§28.9/§38.9） | 按目标系列重写初始化和事件分支，不能只改基址 |
 | W25Q 写不进去或页首数据被改 | 没发 0x06 写使能，或跨页写触发回绕覆盖（W25Q64JV Rev K） | 读状态寄存器 WEL/BUSY；地址低 8 位加长度是否超过 256；页首字节是否变成后发数据 | 每次编程前发 WREN；按页对齐，单页不超过 256 字节 |
 | QMI8658 的 WHO_AM_I 读到 0xFF/0x00 | ESP32 侧地址、GPIO 或上拉不对 | 核对 0x6A、GPIO1/GPIO2；量总线电平 | 查板卡原理图与 IDF 配置；细节归[第 31 章](../v4-platforms/31-esp32-drivers-audio.md) |
 
@@ -573,7 +573,7 @@ I2C 的寄存器模型在这里分叉，SPI 的 `NSSP` 也在这道分水岭上�
 
 表按 RM0091 Rev 10（F05xxx）、RM0316 Rev 10（F3）、RM0394 Rev 5（L4）的寄存器表整理；具体子型号的寄存器有无以该型号对应 RM 为准。
 
-F0/F3/L4 没有 `SR1/SR2`，也没有 `CCR/TRISE`：事件位在 `ISR`，清标志写 `ICR`，SCL 时序由 `TIMINGR` 的 `PRESC/SCLL/SCLH/SDADEL/SCLDEL` 一起决定。把 F1/F4 的 `CCR=210、TRISE=43` 原样搬过去，寄存器名先对不上；就算按偏移硬写，线上频率和建立/保持时间也不是原值。`NSSP` 只在 `SPI_CR2` bit3；F1/F4 没有这一位，想要逐帧 NSS 脉冲只能换系列或回到 GPIO 片选。
+F0/F3/L4 没有 `SR1/SR2`，也没有 `CCR/TRISE`：事件位在 `ISR`，清标志写 `ICR`，SCL 时序由 `TIMINGR` 的 `PRESC/SCLL/SCLH/SDADEL/SCLDEL` 一起决定。把 F1/F4 的 `CCR=210、TRISE=43` 原样搬过去，寄存器名先对不上；就算按偏移硬写，线上频率和建立/保持时间也不是原值。`NSSP` 只在 `SPI_CR2` bit3。它只在主模式、`CPHA=0`、非 TI 模式（`FRF=0`）时有效，且只能在 `SPE=0` 时改（RM0091 Rev 10 p816、RM0316 Rev 10 p1010、RM0394 Rev 5 p1354）；F1/F4 没有这一位，想要逐帧 NSS 脉冲只能换系列或回到 GPIO 片选。
 
 SPI 的 `DR` 访问宽度是另一道分水岭。F1/F4 没有 FIFO，8 位帧只使用 `DR[7:0]`；写 16 位也只有低 8 位算一帧，读回 `DR[15:8]` 恒为 0。F0/F3/L4 的 SPI 带 FIFO：8 位帧下 16 位写会自动打包两帧，低字节先发；16 位读要按 RXFIFO 阈值成对读，一次弹出两帧（RM0091 Rev 10 §28.5.9 p780、RM0316 Rev 10 §30.5.9 p974、RM0394 Rev 5 §41.4.9 p1338）。按字节访问仍是一帧，所以本章的 `spi_xfer()` 搬过去能跑；把访问宽度改成 16 位才会改变帧数。
 
@@ -636,7 +636,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 11. SDA 卡低且 SCL 能回高：开漏补最多 9 拍，SDA 释放后发 STOP；九拍后仍低就复位器件或断电重上电。SCL 释放后仍低：先确认不是本机还在等 ADDR/BTF；I2C 模式没有 25 ms 硬件超时（那是 SMBus），按应用 deadline 等拉伸结束。超时不补脉冲，查接线、供电、上拉，再按器件条件复位或断电重上电。F103x8/B 空闲时两线都高、SWRST 后 BUSY 仍置位：核对 ES096 §2.14.7，不走 Bus clear。
 12. MODF 置位，硬件清 `SPE` 和 `MSTR`，器件退回从机。恢复时先让 NSS 回高（`SSM=1` 时置 `SSI=1`），再读或写 SR、随后写 CR1 清 MODF；MODF 未清前硬件不允许重新置 `SPE`/`MSTR`，清完再按原配置使能。用 GPIO 片选时配 `SSM=1、SSI=1` 可从源头避开。
 
-13. F0/F3/L4 没有 `SR1/SR2` 与 `CCR/TRISE`：事件位在 `ISR`，清标志写 `ICR`，时序由 `TIMINGR` 的 `PRESC/SCLL/SCLH/SDADEL/SCLDEL` 决定。`NSSP` 在 `SPI_CR2` bit3；RM0091 Rev 10 的初始化步骤（p777）把 `CPHA` 拼成 `CHPA`，按 p790 功能段与 p816–817 寄存器表配。F1/F4 没有 `NSSP` 位，不能靠置一位补出逐帧脉冲。
+13. F0/F3/L4 没有 `SR1/SR2` 与 `CCR/TRISE`：事件位在 `ISR`，清标志写 `ICR`，时序由 `TIMINGR` 的 `PRESC/SCLL/SCLH/SDADEL/SCLDEL` 决定。`NSSP` 在 `SPI_CR2` bit3，只在主模式、`CPHA=0`、`FRF=0` 时有效，且只能在 `SPE=0` 时改；RM0091 Rev 10 的初始化步骤（p777）把 `CPHA` 拼成 `CHPA`，按 p790 功能段与 p816–817 寄存器表配。F1/F4 没有 `NSSP` 位，不能靠置一位补出逐帧脉冲。
 
 14. 主机等 SCL 实际回高：RM0008 §26.3.3 与 RM0090 Rev 22 §27.3.3 都写明，SCL 仍低时高电平计数器停住，CCR 算出的高电平只是下限。`NOSTRETCH` 只禁用从机在 ADDR/BTF 时的拉伸，主机置它不能阻止别的从机拉伸。24C02 在 tWR 内不回应地址，主机照常发时钟并在第 9 拍收到 NACK，SCL 没有被拉低；ACK polling 靠重复 `START + 0xA0` 等 ACK，不是等 SCL 回高。
 

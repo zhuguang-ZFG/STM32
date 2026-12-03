@@ -77,7 +77,7 @@
         "D. 只要把 CPHA 改成 0，NSS 就会自动逐帧脉冲"
       ],
       "answer": 1,
-      "a": "NSSP 在 F0/F3/L4 的 SPI_CR2 bit3；F1/F4 没有 NSSP，想要逐帧脉冲只能换系列或回到 GPIO 片选。RM0091 Rev 10 的初始化步骤（p777）仍把 CPHA 拼成 CHPA，按 p790 功能段与 p816–817 寄存器表配 CPHA=0、NSSP 在 SPI_CR2 bit3。"
+      "a": "NSSP 在 F0/F3/L4 的 SPI_CR2 bit3；F1/F4 没有 NSSP，想要逐帧脉冲只能换系列或回到 GPIO 片选。NSSP 只在主模式、CPHA=0、FRF=0 时有效，且只能在 SPE=0 时改，所以 D 的“只改 CPHA”也不够。RM0091 Rev 10 的初始化步骤（p777）仍把 CPHA 拼成 CHPA，按 p790 功能段与 p816–817 寄存器表配 CPHA=0、NSSP 在 SPI_CR2 bit3。"
     },
     {
       "q": "F103 的 SPI1 在 72 MHz APB2 下把 BR 配成 000（/2），SCK 的分频算术是 36 MHz。这个工作点能直接上板吗？",
