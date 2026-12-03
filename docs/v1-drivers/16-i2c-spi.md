@@ -394,7 +394,7 @@ W25Q64 的读 ID 是链路自检：发 0x9F，再发三个 0xFF 顶出三个字�
 
 片选用软件 GPIO 最可控：一个逻辑事务（命令+地址+数据）包在一次 CS 低电平里，多从机各一根 CS，MISO 只在被选中时驱动，选中谁完全由软件决定。
 
-F1/F4 的硬件 NSS 要 `SSM=0` 且 `SSOE=1`：`SPE=1` 后 NSS 就拉低，保持到 SPI 关闭（`SPE=0`），整串事务是连续低电平，没有逐字节或逐帧脉冲。F1/F4 没有 NSSP 位；逐帧 NSS 脉冲是 F0/F3/L4 等较新系列才有的能力，位在 `SPI_CR2` bit3（见「跨平台边界」）。MODF 的触发条件不止“忘配 SSOE”：主模式下，`SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，都会置 MODF；硬件随即清 `SPE` 和 `MSTR`，器件退回从机。恢复时先让 NSS 回高，再读 SR、写 CR1 清 MODF；MODF 未清前，硬件不允许重新置 `SPE`/`MSTR`。单主机裸跑的标准姿势是 `SSM=1、SSI=1`，片选走 GPIO。
+F1/F4 的主模式硬件 NSS 输出要 `SSM=0` 且 `SSOE=1`（`SPI_CR2` bit2）：`SPE=1` 后 NSS 就拉低，保持到 SPI 关闭（`SPE=0`），整串事务是连续低电平，没有逐字节或逐帧脉冲。F1/F4 没有 NSSP 位；逐帧 NSS 脉冲是 F0/F3/L4 等较新系列才有的能力，位在 `SPI_CR2` bit3（见「跨平台边界」）。MODF 的触发条件不止“忘配 SSOE”：主模式下，`SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，都会置 MODF；硬件随即清 `SPE` 和 `MSTR`，器件退回从机。恢复时先把 NSS 拉回高（`SSM=1` 时置 `SSI=1`），再读 SR、写 CR1 清 MODF；MODF 未清前，硬件不允许重新置 `SPE`/`MSTR`。单主机裸跑的标准姿势是 `SSM=1、SSI=1`，片选走 GPIO。
 
 I2C 与 SPI 的分工可以压成一张表：
 
@@ -517,7 +517,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | 只写不读，之后收不到数据 | 接收溢出 OVR | 读 SR 的 OVR；代码是否每次写 DR 都读 DR | 收发成对；读 DR 再读 SR 清 OVR |
 | SPI 命令后多出 `0x00`，ID 或数据整体错位 | F0/F3/L4 的 SPI 带 FIFO，8 位帧下 16 位写 `DR` 会一次压入两帧，高字节也发出去 | 数 CS 低电平期间的 SCK 拍数；把 `DR` 改回字节访问后是否恢复 | 8 位帧按字节访问；要打包就成对写，并单独处理末尾奇数字节 |
 | 多从机时两个器件同时说话 | 两个 CS 同时为低 | 看两根 CS 的电平 | 一次只拉低一个 CS；MISO 未被选中时应高阻 |
-| 主模式突然不发了，SPE/MSTR 被清 | `SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 先让 NSS 回高，读 SR 再写 CR1 清 MODF，之后才能重置 SPE/MSTR；单主机用 SSM=1、SSI=1，片选走 GPIO |
+| 主模式突然不发了，SPE/MSTR 被清 | `SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 先让 NSS 回高（`SSM=1` 时置 `SSI=1`），读 SR 再写 CR1 清 MODF，之后才能重置 SPE/MSTR；单主机用 SSM=1、SSI=1，片选走 GPIO |
 | 换到 F0/F3/L4 后 I2C 事件位对不上，或 SPI 没有逐帧 NSS 脉冲 | 沿用了 F1/F4 的 `SR1/SR2`、`CCR/TRISE`；`NSSP` 在 F1/F4 不存在 | 对照「跨平台边界」的寄存器表与对应 RM（§26.7/§28.9/§38.9） | 按目标系列重写初始化和事件分支，不能只改基址 |
 | W25Q 写不进去或页首数据被改 | 没发 0x06 写使能，或跨页写触发回绕覆盖（W25Q64JV Rev K） | 读状态寄存器 WEL/BUSY；地址低 8 位加长度是否超过 256；页首字节是否变成后发数据 | 每次编程前发 WREN；按页对齐，单页不超过 256 字节 |
 | QMI8658 的 WHO_AM_I 读到 0xFF/0x00 | ESP32 侧地址、GPIO 或上拉不对 | 核对 0x6A、GPIO1/GPIO2；量总线电平 | 查板卡原理图与 IDF 配置；细节归[第 31 章](../v4-platforms/31-esp32-drivers-audio.md) |
@@ -634,7 +634,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。E07 的 1 kΩ 是 V1.0.1 原理图上每根线的上拉标称值，不是上板读数。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。
 10. I2C2 基址是 `0x40005800`，先置 `RCC_APB1ENR.I2C2EN`（bit 22），再按选用的 I2C2 引脚配复用。F407 没有 `FLTR` 寄存器，不能照搬。
 11. SDA 卡低且 SCL 能回高：开漏补最多 9 拍，SDA 释放后发 STOP；九拍后仍低就复位器件或断电重上电。SCL 释放后仍低：先确认不是本机还在等 ADDR/BTF；I2C 模式没有 25 ms 硬件超时（那是 SMBus），按应用 deadline 等拉伸结束。超时不补脉冲，查接线、供电、上拉，再按器件条件复位或断电重上电。F103x8/B 空闲时两线都高、SWRST 后 BUSY 仍置位：核对 ES096 §2.14.7，不走 Bus clear。
-12. MODF 置位，硬件清 `SPE` 和 `MSTR`，器件退回从机。恢复时先让 NSS 回高，再读或写 SR、随后写 CR1 清 MODF；MODF 未清前硬件不允许重新置 `SPE`/`MSTR`，清完再按原配置使能。用 GPIO 片选时配 `SSM=1、SSI=1` 可从源头避开。
+12. MODF 置位，硬件清 `SPE` 和 `MSTR`，器件退回从机。恢复时先让 NSS 回高（`SSM=1` 时置 `SSI=1`），再读或写 SR、随后写 CR1 清 MODF；MODF 未清前硬件不允许重新置 `SPE`/`MSTR`，清完再按原配置使能。用 GPIO 片选时配 `SSM=1、SSI=1` 可从源头避开。
 
 13. F0/F3/L4 没有 `SR1/SR2` 与 `CCR/TRISE`：事件位在 `ISR`，清标志写 `ICR`，时序由 `TIMINGR` 的 `PRESC/SCLL/SCLH/SDADEL/SCLDEL` 决定。`NSSP` 在 `SPI_CR2` bit3；RM0091 Rev 10 的初始化步骤（p777）把 `CPHA` 拼成 `CHPA`，按 p790 功能段与 p816–817 寄存器表配。F1/F4 没有 `NSSP` 位，不能靠置一位补出逐帧脉冲。
 
