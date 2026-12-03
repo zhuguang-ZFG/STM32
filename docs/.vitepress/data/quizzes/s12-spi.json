@@ -67,6 +67,17 @@
       ],
       "answer": 1,
       "a": "RM0090 的请求表把 F407 的 SPI1 映射到 DMA2。裸发送 DMA TC 只说明最后一项已写入 SPI_DR；先等 TXE=1，再等 BSY=0。普通模式 HAL DMA 的成功回调已做这段等待，循环 DMA 的回调不表示事务结束。GPIO 片选由应用按器件时序拉高。"
+    },
+    {
+      "q": "把 F407 的 SPI 代码移植到 F0/F3/L4，想用 NSSP 在连续传输之间产生逐帧 NSS 脉冲。下面哪条对？",
+      "options": [
+        "A. 只改外设基址；NSSP 在 F1/F4 的 SPI_CR1 里也有",
+        "B. 在目标系列的 SPI_CR2 bit3 置 NSSP；F1/F4 没有这一位，原平台补不出来",
+        "C. 在目标系列的 SPI_CR1 bit3 置 NSSP；所有系列通用",
+        "D. 只要把 CPHA 改成 0，NSS 就会自动逐帧脉冲"
+      ],
+      "answer": 1,
+      "a": "NSSP 在 F0/F3/L4 的 SPI_CR2 bit3，且要求 CPHA=0；F1/F4 没有 NSSP，想要逐帧脉冲只能换系列或回到 GPIO 片选。RM0091 第 652 页正文有一处误写成 SPIx_CR1，寄存器表在第 676–677 页明确是 SPI_CR2，按表写。"
     }
   ]
 }
