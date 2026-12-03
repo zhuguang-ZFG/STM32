@@ -16,12 +16,12 @@ platforms: [f407, f103, esp32]
 
 ## 本章罗盘
 
-- **问题**：I2C 的 START/STOP/ACK 在电平上怎么定义，为什么数据只能在 SCL 低区变？7 位地址 0x50 上线为什么变成 0xA0/0xA1，0x3C 又为什么常被写成 0x78，读 EEPROM 为什么必须用重复起始、先 STOP 再 START 会丢什么？事件与时钟一侧：F1 与 F4 的 I2C 事件寄存器都叫 SR1/SR2 吗，SB/ADDR/TXE/BTF 各在哪一位，清 ADDR 为什么必须先读 SR1 再读 SR2，CCR/TRISE 怎么从 36 MHz 与 42 MHz 算到 100 kHz 和 400 kHz？EEPROM 的页写与等待：24C02 的 8 字节页写越界后到底盖掉谁，tWR 与 ACK polling 怎么配合？SPI 一侧：移位环为什么“发即是收”，CPOL/CPHA 四种模式里 Mode 0 到底在哪个沿采样，F103 的 72 MHz 与 F407 的 84 MHz 下 BR 分频各能跑多快？F0/F3/L4 的 I2C 为什么不能照搬 SR1/SR2，SPI 的 NSSP 又只在哪几个系列有？最后是实验：E05 与 E07 两块板子各自该量什么，哪些数还只是来源说法？
-- **交付**：能写出 7 位地址与 R/W 拼成的首字节，能把 0x50 与 0x3C 两种写法互转；能按 SR1/SR2 的事件顺序写出一次写事务和一次重复起始读事务，知道 TXE 与 BTF 的分工；能按 PCLK1 算出 F103/F407 的 CCR 与 TRISE；能按 24C02 的页内回绕算出 20 字节连写的最终落点，能用 ACK polling 等 tWR；能配出 Mode 0 的 SPI 主机，按 BR 表选 9 MHz 或 10.5 MHz，能读出 W25Q64JV-IQ/JQ 的 0xEF4017（IM/JM 是 0xEF7017）并解释 rx[0] 为什么不是厂商号；能按现象把 NACK、SDA 卡低、ADDR 不清、模式错配、OVR、BSY 提前拉 CS 分到不同的检查动作；能按目标 RM 判断 I2C 是 `SR1/SR2 + CCR/TRISE` 还是 `ISR/ICR/TIMINGR`，知道 `NSSP` 在 F0/F3/L4 的 `SPI_CR2` bit3、F1/F4 没有；能按 E05/E07 的台架留下波形、寄存器和读回记录。
+- **问题**：I2C 的 START/STOP/ACK 在电平上怎么定义，为什么数据只能在 SCL 低区变？7 位地址 0x50 上线为什么变成 0xA0/0xA1，0x3C 又为什么常被写成 0x78，读 EEPROM 为什么必须用重复起始、先 STOP 再 START 会丢什么？事件与时钟一侧：F1 与 F4 的 I2C 事件寄存器都叫 SR1/SR2 吗，SB/ADDR/TXE/BTF 各在哪一位，清 ADDR 为什么必须先读 SR1 再读 SR2，CCR/TRISE 怎么从 36 MHz 与 42 MHz 算到 100 kHz 和 400 kHz？EEPROM 的页写与等待：24C02 的 8 字节页写越界后到底盖掉谁，tWR 与 ACK polling 怎么配合？SPI 一侧：移位环为什么“发即是收”，CPOL/CPHA 四种模式里 Mode 0 到底在哪个沿采样，F103 的 72 MHz 与 F407 的 84 MHz 下 BR 分频的算术值，和数据手册的 fSCK 上限怎么对上？F0/F3/L4 的 I2C 为什么不能照搬 SR1/SR2，SPI 的 NSSP 又只在哪几个系列有？最后是实验：E05 与 E07 两块板子各自该量什么，哪些数还只是来源说法？
+- **交付**：能写出 7 位地址与 R/W 拼成的首字节，能把 0x50 与 0x3C 两种写法互转；能按 SR1/SR2 的事件顺序写出一次写事务和一次重复起始读事务，知道 TXE 与 BTF 的分工；能按 PCLK1 算出 F103/F407 的 CCR 与 TRISE；能按 24C02 的页内回绕算出 20 字节连写的最终落点，能用 ACK polling 等 tWR；能配出 Mode 0 的 SPI 主机，按 BR 表选 9 MHz 或 10.5 MHz，知道 F103 的 fSCK 上限是 18 MHz、F407 的 SPI1 42 MHz 只在 VDD>2.7 V 时保证，能读出 W25Q64JV-IQ/JQ 的 0xEF4017（IM/JM 是 0xEF7017）并解释 rx[0] 为什么不是厂商号；能按现象把 NACK、SDA 卡低、ADDR 不清、模式错配、OVR、BSY 提前拉 CS 分到不同的检查动作；能按目标 RM 判断 I2C 是 `SR1/SR2 + CCR/TRISE` 还是 `ISR/ICR/TIMINGR`，知道 `NSSP` 在 F0/F3/L4 的 `SPI_CR2` bit3、F1/F4 没有；能按 E05/E07 的台架留下波形、寄存器和读回记录。
 - **级别**：L2 数据。证据位置：「测量与证据」与「离开检查」；读完留下 E05/E07 的波形解码、寄存器读回与读回数组。
 - **旅程导航**：承接[第 15 章](./15-adc-dac-sampling.md)的电压与码值换算。本章落到 E05/E07 的波形解码、寄存器读回与读回数组判据（两板 `hardware_status` 均为 pending）；L2 从「片内模拟」进到「片外两线／四线总线」。
 - **开源读法**：对照 ST 的 `HAL_I2C_Mem_Read()`，看 F103 和 F407 怎样按接收长度设置 ACK/POS、清 ADDR 和发 STOP。
-- **边界**：两平台章加 ESP32 边界。F407 的 I2C1/2/3、42 MHz PCLK1、PB6/PB7 AF4、SR1/SR2 事件链与 SPL 代码来自 S11；F103 的 36 MHz PCLK1、0x801E/0x00B4、PB6/PB7 与重映射来自根书第 07 章；F1 的 BUSY 锁定按 ES096 Rev 14 §2.14.7 与 libopencm3 #1613 核对；F103/F407 的 SPI1 分频、Mode 0、W25Q64 读 ID 来自根书第 08 章与 S12。F103 与 F407 的 SR1/SR2 位号及清除顺序按 RM0008 第 26 章与 RM0090 第 27 章核对；F0/F3/L4 的新 I2C 换成 ISR/ICR/TIMINGR；寄存器页与 SPI 的 NSSP 位见「跨平台边界」，已按三份手册的寄存器表核对。E05 的 `hardware_status` 是 pending，E07 同样是 pending，两个实验的记录表都为空；这里没有上板读数，所有“预期”都按预期写。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q64JV Rev K 的页越界、命令与 ID，以及 ES096 Rev 14 §2.14.7 的 F1 BUSY 锁定，已按原件核对。快速模式的 TRISE 取整见 RM0008 与 RM0090 的 `I2C_TRISE` 条目（见「读数来路表」）。
+- **边界**：两平台章加 ESP32 边界。F407 的 I2C1/2/3、42 MHz PCLK1、PB6/PB7 AF4、SR1/SR2 事件链与 SPL 代码来自 S11；F103 的 36 MHz PCLK1、0x801E/0x00B4、PB6/PB7 与重映射来自根书第 07 章；F1 的 BUSY 锁定按 ES096 Rev 14 §2.14.7 与 libopencm3 #1613 核对；F103/F407 的 SPI1 分频、Mode 0、W25Q64 读 ID 来自根书第 08 章与 S12；F103 的 fSCK 上限 18 MHz 与 F407 SPI1 的 42 MHz 条件按 DS5319 Rev 20 表 43、DS8626 Rev 12 表 55 核对。F103 与 F407 的 SR1/SR2 位号及清除顺序按 RM0008 第 26 章与 RM0090 第 27 章核对；F0/F3/L4 的新 I2C 换成 ISR/ICR/TIMINGR；寄存器页与 SPI 的 NSSP 位见「跨平台边界」，已按三份手册的寄存器表核对。E05 的 `hardware_status` 是 pending，E07 同样是 pending，两个实验的记录表都为空；这里没有上板读数，所有“预期”都按预期写。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q64JV Rev K 的页越界、命令与 ID，以及 ES096 Rev 14 §2.14.7 的 F1 BUSY 锁定，已按原件核对。快速模式的 TRISE 取整见 RM0008 与 RM0090 的 `I2C_TRISE` 条目（见「读数来路表」）。
 - **依据锚点**：S11（`mcu/docs/stm32/11-i2c.md`）、S12（`mcu/docs/stm32/12-spi.md`）、根书第 07 章（`docs/07-I2C总线.md`）、根书第 08 章（`docs/08-SPI总线.md`）、E05（`mcu/docs/lab/e05-i2c-eeprom.md`）、E07（`mcu/docs/lab/e07-qmi8658.md`）；[第 8 章](./08-architecture-memory-clock.md)的 PCLK1/PCLK2、[第 9 章](./09-gpio.md)的开漏与复用、[第 13 章](./13-uart-framed-protocol.md)的抓包方法、[第 14 章](./14-dma.md)的 DMA 请求映射、[第 15 章](./15-adc-dac-sampling.md)的“来源说法/待复核”写法；RM0008 与 RM0090 的 I2C 主机接收、`I2C_TRISE`，以及 RM0090 Rev 5 的 F407 I2C 基址与时钟门、`I2C_FLTR` 和 SPI1 DMA 请求表见「读数来路表」。其他规范与手册出处见 NXP UM10204 Rev 7.0、DS5319 Rev 20、AT24C02C（DS20006111A）、W25Q64JV Rev K（2021-03-10）与 ES096 Rev 14。
 
 ## 先做出来
@@ -317,11 +317,11 @@ Mode 0 是 CPOL=0、CPHA=0：空闲低，第一个上升沿采样，数据在下
 
 ![SPI 四模式：CPOL 定空闲电平、CPHA 定第几个沿采样，四格对照](/figures/stm32-12-spi-modes.svg)
 
-SPI1 在 APB2 上，F103 是 72 MHz、F407 是 84 MHz；BR 只有 /2 到 /256 八档，没有 /3，所以 10 MHz 这种目标只能在相邻档里选：
+SPI1 在 APB2 上，F103 是 72 MHz、F407 是 84 MHz；BR 只有 /2 到 /256 八档，没有 /3，所以 10 MHz 这种目标只能在相邻档里选。分频算术不等于数据手册允许的上限：
 
 | BR[2:0] | 分频 | F103 72 MHz | F407 84 MHz |
 | --- | --- | --- | --- |
-| 000 | /2 | 36 MHz | 42 MHz |
+| 000 | /2 | 36 MHz（超 fSCK 上限） | 42 MHz（VDD>2.7 V） |
 | 001 | /4 | 18 MHz | 21 MHz |
 | 010 | /8 | 9 MHz | 10.5 MHz |
 | 011 | /16 | 4.5 MHz | 5.25 MHz |
@@ -329,6 +329,8 @@ SPI1 在 APB2 上，F103 是 72 MHz、F407 是 84 MHz；BR 只有 /2 到 /256 �
 | 101 | /64 | 1.125 MHz | 1.3125 MHz |
 | 110 | /128 | 0.5625 MHz | 0.65625 MHz |
 | 111 | /256 | 0.28125 MHz | 0.328125 MHz |
+
+DS5319 Rev 20 表 43（第 70 页，原件已核）把 F103 的 fSCK 上限写成 18 MHz，主模式和从模式都一样；72 MHz 下 BR=000 的 36 MHz 只是分频算术，超出该上限，不能当额定工作点。要 18 MHz 用 BR=001（/4）。DS8626 Rev 12 表 55（第 124 页，原件已核）把 F407 的 SPI1 42 MHz 限定在 2.7 V<VDD<3.6 V；SPI1 在 1.7 V<VDD<3.6 V 档、SPI2/3 的上限是 21 MHz。
 
 F407 的 SPI1 Mode 0 初始化如下；PA4 当软件片选：
 
@@ -400,7 +402,7 @@ I2C 与 SPI 的分工可以压成一张表：
 | 寻址 | 7 位地址 + R/W，带 ACK | 无地址，靠 CS 选从机 |
 | 双工 | 半双工 | 全双工 |
 | 多设备 | 同一总线按地址挂 | 每从机一根 CS |
-| 速率 | 100/400 kHz | 主机时钟分频，F103 最高 36 MHz、F407 最高 42 MHz |
+| 速率 | 100/400 kHz | 主机时钟分频；F103 的 fSCK 上限 18 MHz，F407 的 SPI1 上限 42 MHz（VDD>2.7 V） |
 | 错误反馈 | ACK/NACK、AF、BERR | 无协议级 ACK，靠应用层校验 |
 
 ## 测量与证据
@@ -463,11 +465,12 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | F1 硬件 I2C 的 BUSY 锁定 | ES096 Rev 14 §2.14.7（F103x8/B 中密度，本地已取 PDF）；libopencm3 #1613 复现 | 模拟滤波器锁低时 BUSY 置位；SWRST/系统复位清不掉；先 GPIO 翻转解锁，再 SWRST | 手册规则（原件已核）+ 社区复现 |
 | SPI 移位环与全双工 | S12、根书第 08 章；RM0008 第 25 章/RM0090 第 28 章转引 | 8 拍完成一次字节对调；只读也要假写 | 手册规则 |
 | CPOL/CPHA 四模式与 Mode 0 | S12、根书第 08 章；RM0008 第 25 章/RM0090 第 28 章转引 | Mode 0 = CPOL=0、CPHA=0，第一个上升沿采样 | 手册规则 |
-| F103/F407 的 BR 表 | 根书第 08 章（72 MHz）、S12（84 MHz）；这里复算 | 000~111 = /2…/256；F103 9 MHz、F407 10.5 MHz 对应 BR=010 | 推导/手册规则 |
+| F103/F407 的 BR 表与 fSCK 上限 | 根书第 08 章（72 MHz）、S12（84 MHz）；DS5319 Rev 20 表 43（第 70 页，原件已核）：fSCK 最大 18 MHz；DS8626 Rev 12 表 55（第 124 页，原件已核）：SPI1 42 MHz 仅 2.7 V<VDD<3.6 V，其余上限 21 MHz；这里复算 | 000~111 = /2…/256；F103 BR=010 是 9 MHz、BR=001 是 18 MHz；BR=000 的 36 MHz 超上限；F407 BR=010 是 10.5 MHz | 手册规则（原件已核）+ 复算 |
 | W25Q64 的 0xEF4017 | W25Q64JV Rev K 第 22 页（Manufacturer and Device Identification）；根书第 08 章、S12 | IQ/JQ 是 0xEF4017，IM/JM 是 0xEF7017；0x17 对应 64 Mbit | 手册规则（Rev K 已核） |
 | W25Q 命令与 BUSY 位 | W25Q64JV Rev K 第 22–23 页指令表与 §7.1；S12、根书第 08 章 | 0x9F/0x05/0x06/0x02/0x03/0x20；BUSY=S0（bit0） | 手册规则（Rev K 已核） |
 | W25Q 页越界行为 | W25Q64JV Rev K（2021-03-10）第 35 页；S12 的“不回绕”不能套到该版本 | 地址低 8 位不为 0 且时钟数超过本页剩余长度时回绕到页首；超过 256 字节覆盖已发数据 | 手册规则（Rev K 原件已核；其他版次另核） |
 | STM32F407 的 SPI1 DMA 请求 | RM0090 Rev 5 [表 43（第 304 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=304)、[表 44（第 305 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=305) | DMA1 无此请求；DMA2 的 Channel 3：RX 可用 Stream0 或 Stream2，TX 可用 Stream3 或 Stream5 | 手册规则，未上板 |
+| F103 的 SPI DMA 通道 | RM0008 Rev 15 表 78（第 282 页，原件已核） | SPI1_RX=DMA1 Channel 2，SPI1_TX=Channel 3；SPI2_RX=4，SPI2_TX=5 | 手册规则（原件已核） |
 | F407 的 SPI 主机发送收尾 | [RM0090 Rev 5 §28.3.8–28.3.9（第 873–874 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=873)；ST F4 HAL 的[收尾函数](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L3617-L3657)、[发送 DMA 回调](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L2689-L2738)与[收发 DMA 回调](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L2835-L2907) | 发送 DMA TC 不等于线上传完；主机收尾先等 TXE，再等 BSY；循环 DMA 不走这个收尾 | 手册和静态源码，未上板 |
 | F407 SPI 的 OVR 清除 | [RM0090 Rev 5 §28.3.10（第 876 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=876)；ST F4 HAL 的 [`__HAL_SPI_CLEAR_OVRFLAG`](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Inc/stm32f4xx_hal_spi.h#L430-L436) | 先读 DR，再读 SR | 手册和静态源码，未上板 |
 | F1/F4 的硬件 NSS 与 MODF | [RM0008 Rev 15 §25.3.1（第 693–694 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=693)、[§25.3.10（第 712 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=712)、[§25.5.2 SSOE（第 735 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=735)；[RM0090 Rev 5 §28.3.1（第 855–856 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=855)、[§28.3.10（第 876 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=876)、[§28.5.2 SSOE（第 899 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=899) | `SSM=0、SSOE=1`：NSS 从 `SPE=1` 起保持低到关闭；MODF 清 `SPE`/`MSTR`，恢复要 NSS 回高→读 SR→写 CR1 | 手册规则（已核） |
@@ -479,7 +482,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 
 手册、原理图、源码与算术不能代替板上读数：算术能证明 0x50<<1=0xA0，不能证明某块板上的 AT24C02 真的回了 ACK；位定义能证明清 ADDR 要读 SR1 再读 SR2，不能证明波形上第 9 拍真的是低。要补上后者，得按 E05/E07 的台架留下分析仪解码、寄存器读回和读回数组。
 
-测验来自 MCU 书的 `s11-i2c` 与 `s12-spi`，I2C 状态位与 SPI 收尾题按手册和源码订正。题解里的“实测”仍不是上板记录。
+测验以 MCU 书的 `s11-i2c` 与 `s12-spi` 为底，I2C 状态位、SPI 收尾与 F103 的 fSCK 上限题按手册和源码订正。题解里的“实测”仍不是上板记录。
 
 <QuizBank chapter="s11-i2c" />
 
@@ -506,6 +509,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | 读 ID 整体错一位 | CPHA 配成第二沿，或模式与器件不符 | 逻辑分析仪看第一个采样沿的位置 | 改 CPHA；W25Q64 用 Mode 0 或 Mode 3 |
 | 两条命令粘成一条 | CS 一直没有拉高 | 看 CS 在两条命令之间是否有上升沿 | 每笔事务确认 SPI 发完后，按器件时序拉高 CS |
 | 最后一字节被掐断 | 把 TXE 或裸发送 DMA TC 当作线上已传完，提前拉高 GPIO CS | 看 CS 上升沿是否早于最后一个 SCK 沿，或不满足从机的 CS 保持时间 | 手写驱动先等 TXE=1，再等 BSY=0；用 HAL 时等对应路径成功收尾，再按器件时序拉高 CS |
+| SPI 时钟按分频算术配到 36 MHz，读回偶发错位 | F103 的 BR=000 超出 DS5319 表 43 的 fSCK 上限 18 MHz | 降到 BR=001 后是否消失；实测 SCK 频率 | 改用 18 MHz 或更低；要更高只能换系列 |
 | 只写不读，之后收不到数据 | 接收溢出 OVR | 读 SR 的 OVR；代码是否每次写 DR 都读 DR | 收发成对；读 DR 再读 SR 清 OVR |
 | 多从机时两个器件同时说话 | 两个 CS 同时为低 | 看两根 CS 的电平 | 一次只拉低一个 CS；MISO 未被选中时应高阻 |
 | 主模式突然不发了，SPE/MSTR 被清 | `SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 先让 NSS 回高，读 SR 再写 CR1 清 MODF，之后才能重置 SPE/MSTR；单主机用 SSM=1、SSI=1，片选走 GPIO |
@@ -550,7 +554,7 @@ SPI1 在 APB2，84 MHz 下 BR=000 是 42 MHz、BR=010 是 10.5 MHz；PA4~PA7 是
 
 F103 一侧：I2C1/2 在 APB1，I2C1 基址 `0x40005400`，72 MHz 主频下 PCLK1=36 MHz，100 kHz 用 0x00B4（CCR=180、TRISE=37），400 kHz 用 0x801E（CCR=30、F/S=1、DUTY=0），TRISE=11；PB6/PB7 是复位默认，重映射到 PB8/PB9 要先开 AFIO 时钟。F1 的 GPIO 配置走 CRL/CRH，没有 AFR；事件寄存器同样是 SR1/SR2。F1 的 BUSY 锁定另有硬件路径（ES096 Rev 14 §2.14.7）：模拟滤波器锁低时 SWRST 与系统复位都清不掉，恢复序列见上一节；别与 SDA 卡低而 SCL 能回高时的 Bus clear 混用。
 
-SPI1 在 APB2，72 MHz 下 BR=010 是 9 MHz、BR=000 是 36 MHz；PA4~PA7 是复位默认，SPI1 的 DMA 请求在 DMA1。F103C8 的 SPI/I2C 数量与引脚以 DS5319 为准，这里没有取到原表。
+SPI1 在 APB2，基址 `0x40013000`；72 MHz 下 BR=001 是 18 MHz、BR=010 是 9 MHz。BR=000 的分频算术是 36 MHz，但 DS5319 Rev 20 表 43 的 fSCK 上限是 18 MHz，不能按 36 MHz 上板。PA4~PA7 是复位默认；SPI1 的 DMA 走 DMA1：RX 是 Channel 2、TX 是 Channel 3（RM0008 Rev 15 表 78，第 282 页），SPI2 是 Channel 4/5。F103C8 的 SPI/I2C 引脚分配以 DS5319 的引脚表为准，本章没有逐脚展开。
 
 I2C 的寄存器模型在这里分叉，SPI 的 `NSSP` 也在这道分水岭上：
 
@@ -595,7 +599,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 4. 怎样分别清 ADDR 和 STOPF？发送时 TXE 和 BTF 差在哪？从机回 NACK 要查哪个标志？
 5. F103 的 PCLK1 是 36 MHz，F407 是 42 MHz。两者在 100 kHz 和 400 kHz 的 CCR、TRISE 各是多少？快速模式算出小数时怎么取整？
 6. 从 0x00 连写 20 字节到 24C02，0x00~0x07 最后各是谁？页写应该怎么写？
-7. SPI Mode 0 的 CPOL/CPHA 各是几，采样沿是哪一个？F103 72 MHz 下 BR=010 是多少 MHz？
+7. SPI Mode 0 的 CPOL/CPHA 各是几，采样沿是哪一个？F103 72 MHz 下 BR=010 与 BR=001 各是多少 MHz？BR=000 的 36 MHz 能直接上板吗？
 8. SPI 为什么收发成对，OVR 怎么清？裸发送 DMA TC 后能否立即拉高 GPIO 片选？F407 的 USART1_RX 已占 DMA2 Stream5 时，SPI1_TX 用哪条流、哪个通道？
 9. E05 与 E07 各自要留下哪些证据？E07 的 1 kΩ 是从哪里查到的？
 10. F407 从 I2C1 换到 I2C2，基址和时钟使能位各改成什么？能照搬 F42x 的 `FLTR` 配置吗？
@@ -616,7 +620,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 4. 清 ADDR：读 SR1 再读 SR2。清从机的 STOPF：读 SR1 再写 CR1。发送时 TXE 只说明 DR 空，BTF 说明字节已发完并收到 ACK。收到 NACK 就查 AF，不等 BTF。
 5. F103：100 kHz 写 CCR=180（0x00B4）、TRISE=37；400 kHz 写 0x801E（CCR=30、F/S=1、DUTY=0）、TRISE=11。F407：100 kHz 写 CCR=210（0x00D2）、TRISE=43；400 kHz 写 0x8023（CCR=35、F/S=1、DUTY=0）、TRISE=13。快速模式先舍小数再加 1，例如 `36×0.3 = 10.8`，写 `10+1 = 11`。
 6. 低 3 位在页内回绕：b0~b7 填 0x00~0x07，b8~b15 又覆盖 0x00~0x07，b16~b19 覆盖 0x00~0x03。最终 0x00~0x07 是 b16 b17 b18 b19 b12 b13 b14 b15。按 8 字节对齐分批写，每页后等 tWR 或用 ACK polling。
-7. Mode 0 是 CPOL=0、CPHA=0：空闲低，第一个上升沿采样，数据在下降沿变化。F103 的 SPI1 在 APB2 72 MHz，BR=010 是 /8，SCK=9 MHz。
+7. Mode 0 是 CPOL=0、CPHA=0：空闲低，第一个上升沿采样，数据在下降沿变化。F103 的 SPI1 在 APB2 72 MHz，BR=010 是 /8，SCK=9 MHz；BR=001 是 /4，SCK=18 MHz。BR=000 的分频算术是 36 MHz，但 DS5319 Rev 20 表 43 的 fSCK 上限是 18 MHz，36 MHz 超出保证范围，不能当额定工作点。
 8. 主机发送哑字节来产生读时钟；上一个接收字节没读走，新字节到达就会置 OVR，先读 DR 再读 SR 清除。裸发送 DMA TC 不等于线上传完：先等 TXE=1，再等 BSY=0，才按器件时序拉高 GPIO 片选。SPI1_TX 选空闲的 DMA2 Stream3、Channel 3。
 9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。E07 的 1 kΩ 是 V1.0.1 原理图上每根线的上拉标称值，不是上板读数。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。
 10. I2C2 基址是 `0x40005800`，先置 `RCC_APB1ENR.I2C2EN`（bit 22），再按选用的 I2C2 引脚配复用。F407 没有 `FLTR` 寄存器，不能照搬。
