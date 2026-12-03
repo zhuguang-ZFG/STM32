@@ -77,7 +77,7 @@ I2C 的 SDA/SCL 都是开漏：器件只能把线拉低，高电平靠上拉电�
 
 模块自带的 10 kΩ 在 100 kHz、100 pF 下刚好够（0.8473×10k×100p = 847 ns），到 400 kHz 就不够了（847 ns > 300 ns）；4.7 kΩ 在 100 pF 下约 398 ns，仍超过 300 ns。DS5319 Rev 20 表 42 的 4.7 kΩ 列只标了 `fPCLK1=36 MHz、VDD_I2C=3.3 V` 下的 SCL 频率与 CCR（400 kHz→0x801E），没有给 Cb；Cb 与上升时间的边界在表 41：Cb≤400 pF、快速模式 tr≤300 ns。按 `0.8473·Rp·Cb` 估算，300 ns 把 4.7 kΩ 的 Cb 压到约 75 pF；所以 4.7 kΩ/400 kHz 不是无条件推荐，实验板上先量上升沿再定值。上拉越小，上升沿越陡，拉低时的灌电流也越大；1 kΩ 能把沿做陡，但不是每颗芯片都愿意吃这份电流。
 
-时钟拉伸时，从机把 SCL 保持在低电平，主机释放 SCL 后要等它实际回高才继续。多主机仲裁在 SCL 为高时比较 SDA：发 1 却读到 0 的主机退出仲裁。这两条规则见 UM10204 Rev 7.0 §3.1.8–3.1.9；SCL 释放后仍低时见[失败分支](#失败分支)。
+时钟拉伸让从机在主机释放 SCL 后继续把它拉低，把这一拍拖长；多主机仲裁则在 SCL 为高时比较 SDA，发 1 却读到 0 的主机退出。两条规则不同：拉伸见第四节末尾，仲裁见 UM10204 Rev 7.0 §3.1.9；SCL 释放后仍低时见[失败分支](#失败分支)。
 
 ### 二、地址与方向：0x50 与 0x3C 的两种写法
 
@@ -231,6 +231,26 @@ I2C1->CR1 |= I2C_CR1_PE | I2C_CR1_ACK;                   /* 使能，接收时�
 F103 的 GPIO 写法是 `GPIOB->CRL` 的 PB6/PB7 两个半字节都写 `0xE`（复用开漏、50 MHz），然后同样走 `SWRST → CR2 → CCR → TRISE → PE|ACK`。F1 没有 AFR，默认引脚就是 PB6/PB7；要换到 PB8/PB9 得先开 AFIO 时钟再配重映射。根书第 07 章给了 LQFP48 的脚号：PB6 第 42 脚、PB7 第 43 脚，重映射后 PB8 第 45 脚、PB9 第 46 脚。
 
 DS5319 Rev 20 表 41 注 2 说，fPCLK1 要是 10 MHz 的整数倍才能到 400 kHz 上限；表 42 注 2 说，200 kHz 附近容差 ±5%，其他速率 ±2%，这些变化取决于外部元件精度。36 MHz 不是 10 MHz 的整数倍，所以 400 kHz 是 CCR 分频的标称值，实际容差按表 42 注 2 与板上晶振、上拉、电容核。`3×30/36e6` 正好 2.500 µs 只是 CCR 分频的算术结果，不是容差来源。
+
+#### 时钟拉伸：SCL 被按住时，CCR 只是下限
+
+I2C 的 SCL 是开漏线与：主机把 SCL 放高，只是停止拉低；线能不能真的变高，要看有没有从机继续拉低，以及上拉把总线电容充到 VIH 需要多久。从机若还没准备好，可以在主机释放 SCL 后继续把它拉低，这就是时钟拉伸。UM10204 Rev 7.0 §3.1.8 允许从机在需要更多时间时按住 SCL，主机必须等 SCL 实际为高才继续；这不是错误，也不是从机在“抢总线”。
+
+主机侧怎么等，RM0008 Rev 15 §26.3.3（第 750 页）写得很具体：主机发出 SCL 上升沿后，按 `TRISE` 等待反馈；若 SCL 输入仍低，就认定从机在拉伸，高电平计数器停住，直到 SCL 被检测为高。RM0090 Rev 22 §27.3.3（第 842 页）有同一段（新版把 master/slave 改成 controller/target）。由此有三条推论：
+
+- `CCR` 算出的高电平时间是下限，不是“到点一定翻低”的硬周期；被拉伸的那一拍总周期变长，SCL 频率降低。
+- 主机不会因为从机拉伸而丢位；它只是停在高电平计数上。危险的是软件用没有上限的 `while` 等标志：从机不放、标志不来，程序就卡死。
+- 拉伸期间 SCL 为低，`SR2.BUSY` 仍表示总线有通信；不要把它当成“总线已经空闲”而重发 START。
+
+拉伸不只来自从机。F1/F4 主机在 EV5、EV6、EV9、EV8_1、EV8_2 等事件也会把 SCL 拉低，直到软件完成对应序列；读方向等 `ADDR=1` 时就是如此。调「SCL 释放后仍低」时，先确认不是本机外设还在等 ADDR/BTF，再去怀疑从机。
+
+F4 的 `SR1.TIMEOUT` 那 25 ms 是 SMBus 模式的低电平超时，RM0090 Rev 22 第 861 页明确写“only in SMBus mode”；I2C 模式不要拿它当拉伸上限。超时应该由应用自己定：按从机手册的最坏响应时间或系统 deadline 给一个上限，超时就退出事务并走恢复流程，而不是把 `guard` 越加越大。上面 `i2c_write_byte()` 的 `guard` 就是这个意思；它是循环次数，不是时间，产品代码应换成基于 tick 的 deadline。
+
+`CR1.NOSTRETCH` 也不是主机的解药。RM0008 第 766 页和 RM0090 Rev 22 第 856 页都把它定义为“从机模式下的时钟拉伸禁用”，只影响从机在 ADDR/BTF 置位时的行为；主机置这一位不会让另一个从机停止拉伸。把它当主机超时开关既无效，在从机侧置它还会把溢出/欠载风险带进来。
+
+还要把时钟拉伸和 24C02 的 ACK polling 分开：tWR 期间 AT24C02 不回应地址，主机照常发时钟，第 9 拍收到 NACK（SDA 为高），它没有把 SCL 拉低。ACK polling 是 STOP 后重复 `START + 0xA0` 等 ACK；看到 NACK 应短延时重试或等 tWR，而不是等 SCL 回高。两种“从机没准备好”的表现不同，恢复动作也不同。
+
+测量时，把探头放在从机引脚附近，触发在 SCL 下降沿，比较实际低电平宽度与 `CCR` 配置值；拉伸的低电平会明显长于编程值，而高电平仍应满足最小值。若 SCL 上升沿很慢、迟迟到不了 VIH，先按第一节的 `t_r≈0.8473·Rp·Cb` 查上拉和 Cb，不要误判成从机拉伸。逻辑分析仪若把长低电平标成 clock stretching，仍要对照从机手册确认它允许拉这么久。
 
 ### 五、24C02：页、tWR 与 ACK polling
 
@@ -436,6 +456,8 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | F407 的 I2C 基址与 RCC 时钟门 | RM0090 Rev 5 [表 2（第 67 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=67)、[§7.3.13（第 241–242 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=241)；ST 的 [CMSIS 基址](https://github.com/STMicroelectronics/cmsis-device-f4/blob/8c79dcf2f1d866d139a5d66240083ae6194b6dd1/Include/stm32f407xx.h#L956-L958)与[使能位](https://github.com/STMicroelectronics/cmsis-device-f4/blob/8c79dcf2f1d866d139a5d66240083ae6194b6dd1/Include/stm32f407xx.h#L10029-L10037) | 基址与同编号的 `I2CxEN` 配对，见「跨平台边界」；`RCC_APB1ENR` 相对 RCC 的偏移为 `0x40` | 手册规则 + 源码，非上板读数 |
 | 快速模式 TRISE 的取整 | [RM0008 Rev 15 §26.6.9](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=776)、[RM0090 Rev 3 §25.6.9](https://dfimg.dfrobot.com/enshop/image/data/DFR0161/NEW/DM00031020RM.pdf#page=735)；ST 的 [F1 HAL](https://github.com/STMicroelectronics/stm32f1xx-hal-driver/blob/3dbdb4e288b3fd60d3d24967c1aac0d892a0f9f4/Inc/stm32f1xx_hal_i2c.h#L658-L659)、[F4 HAL](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Inc/stm32f4xx_hal_i2c.h#L661-L662) | 取整数部分以满足 `tHIGH`；36 MHz 写 11、42 MHz 写 13 | 手册规则 + 源码与复算（非上板读数） |
 | F103/F407 的 SR1/SR2 位号与清除顺序 | [RM0008 Rev 15 §26.6.6–26.6.7（第 770–775 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=770)、[RM0090 Rev 5 §27.6.6–27.6.7（第 843–848 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=843)；主机 STOP 见两份手册的 `I2C_CR1`（第 766、839 页） | ADDR：读 SR1 再读 SR2；STOPF：读 SR1 再写 CR1；`PEC` 是 `SR2[15:8]`，`PECERR` 是 `SR1[12]` | 手册规则，未上板 |
+| I2C 时钟拉伸的主机侧等待 | [RM0008 Rev 15 §26.3.3（第 750 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=750)、[图 272 注（第 752 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=752)；[RM0090 Rev 22 §27.3.3（第 842 页）](https://www.st.com/resource/en/reference_manual/dm00031020.pdf#page=842)、[图 243 注（第 844 页）](https://www.st.com/resource/en/reference_manual/dm00031020.pdf#page=844)；UM10204 Rev 7.0 §3.1.8 | 从机释放前 SCL 保持低；主机在 TRISE 后检查 SCL，仍低则高电平计数器停到回高；EV5/EV6/EV9/EV8_1/EV8_2 也会让主机自己拉低 SCL 等软件 | 手册规则，未上板 |
+| NOSTRETCH 与 25 ms 超时的作用域 | [RM0008 Rev 15 §26.6.1 CR1 bit7（第 766 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=766)、[RM0008 Rev 15 §26.6.6 SR1 bit14（第 771 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=771)；[RM0090 Rev 22 §27.6.1 CR1 bit7（第 856 页）](https://www.st.com/resource/en/reference_manual/dm00031020.pdf#page=856)、[RM0090 Rev 22 §27.6.6 SR1 bit14（第 861 页）](https://www.st.com/resource/en/reference_manual/dm00031020.pdf#page=861) | NOSTRETCH 仅从机模式、ADDR/BTF 时禁用拉伸；TIMEOUT 的 25 ms/10 ms 检测仅 SMBus 模式；两者都不是主机 I2C 拉伸开关 | 手册规则 |
 | F103/F407 的 I2C 寄存器布局 | RM0008 第 26 章；[RM0090 Rev 5 §27.6.10（第 850 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=850)与 [F407 的 `I2C_TypeDef`](https://github.com/STMicroelectronics/cmsis-device-f4/blob/8c79dcf2f1d866d139a5d66240083ae6194b6dd1/Include/stm32f407xx.h#L556-L567) | F103 和 F407 都用 SR1/SR2；F407 无 `FLTR`，该手册条目只适用于 STM32F42xxx/F43xxx | 手册规则 + 源码 |
 | I2C 总线恢复（Bus clear） | NXP [UM10204 Rev 7.0 §3.1.16（第 19 页）](https://www.nxp.com/docs/en/user-guide/UM10204.pdf#page=19)；[Linux v6.12 的 SCL 读回](https://github.com/torvalds/linux/blob/v6.12/drivers/i2c/i2c-core-base.c#L220-L278) | SCL 卡低走器件复位或重新上电；SDA 卡低且 SCL 能回高时补钟，九拍内若仍不释放，也走复位或重新上电 | 规范 + 源码对照，未上板 |
 | F1 硬件 I2C 的 BUSY 锁定 | ES096 Rev 14 §2.14.7（F103x8/B 中密度，本地已取 PDF）；libopencm3 #1613 复现 | 模拟滤波器锁低时 BUSY 置位；SWRST/系统复位清不掉；先 GPIO 翻转解锁，再 SWRST | 手册规则（原件已核）+ 社区复现 |
@@ -476,7 +498,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | SCL 频率不是 100/400 kHz | CCR 按错的 PCLK1 算，或 FREQ 没填 | 读 CR2 的 FREQ 与 CCR；量 SCL 周期 | 按实际 PCLK1 重算，F103 36 MHz、F407 42 MHz |
 | 400 kHz 下偶发 NACK | 上拉太大、上升沿超过 300 ns，或 Cb 太大 | 量上升沿与 Cb；换小上拉后是否好转 | 按 t_r≈0.8473·Rp·Cb 重选上拉，或降回 100 kHz |
 | SDA 卡低、SCL 能回高 | 从机可能还在等未完成事务的时钟 | 主机释放两线后，SCL 为高，SDA 仍低 | 用开漏 GPIO 补最多 9 拍，SDA 释放后再发 STOP；九拍后仍低则复位器件或断电重上电 |
-| SCL 释放后仍低 | 可能是时钟拉伸，也可能是器件或接线异常 | 确认主机已释放 SCL，再量它是否在允许的拉伸时间内回高 | 先等拉伸结束。超时后不补脉冲；查供电、接线和上拉，优先做器件硬件复位，无复位脚则断电重上电 |
+| SCL 释放后仍低 | 从机正在拉伸，或器件/接线把 SCL 钳低；也可能是本机还在等 ADDR/BTF | 先确认主机已停止拉低、软件不在等标志；量 SCL 是否最终回高。I2C 模式没有 25 ms 硬件超时，那是 SMBus | 在应用 deadline 内等拉伸结束；超时后不补脉冲，查供电、复位、上拉，按「I2C 总线恢复」处理 |
 | F1 上 I2C 一直报 BUSY，但两线空闲 | ES096 §2.14.7：模拟滤波器可能在上电复位或 ESD 后锁在低电平 | 空闲时 SCL、SDA 都为高，SWRST 后 BUSY 仍为 1 | 核对下方「F1 的 BUSY 锁定」的勘误，不走 Bus clear |
 | 多主同时发，数据错 | 仲裁丢失后没有重新发起 | 读 SR1 的 ARLO；总线是否被别的机器占着 | 仲裁丢失是正常机制，按 ARLO 处理并重试 |
 | SPI 读回全 0xFF | 没有器件驱动 MISO，CS 没选中，或 MISO 断线 | 量 CS 是否在整个事务期间为低；MISO 是否悬空 | 查 CS 接线与片选逻辑；全 0xFF 先别降速 |
@@ -583,6 +605,8 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 
 13. 把 F407 的 I2C/SPI 代码移植到 F0/F3/L4，I2C 事件寄存器和 SPI 的 `NSSP` 各要改到哪里？F1/F4 能靠置一位补出 `NSSP` 吗？
 
+14. 从机把 SCL 拉低时主机在等什么？`CR1.NOSTRETCH` 能让主机不等吗？24C02 在 tWR 内不应答地址，和时钟拉伸有什么区别？
+
 <details>
 <summary>对照答案</summary>
 
@@ -596,10 +620,12 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，SDA=GPIO1、SCL=GPIO2、7 �
 8. 主机发送哑字节来产生读时钟；上一个接收字节没读走，新字节到达就会置 OVR，先读 DR 再读 SR 清除。裸发送 DMA TC 不等于线上传完：先等 TXE=1，再等 BSY=0，才按器件时序拉高 GPIO 片选。SPI1_TX 选空闲的 DMA2 Stream3、Channel 3。
 9. E05 要留下写/读事务的分析仪解码、SCL 频率、SDA 上升时间、上拉阻值与读回缓冲；E07 要留下 WHO_AM_I、三组姿态的六轴值与串口记录。E07 的 1 kΩ 是 V1.0.1 原理图上每根线的上拉标称值，不是上板读数。DS5319 Rev 20 表 41/42 的 4.7 kΩ 条件与 ±2% 注、AT24C02C 的 tWR、W25Q 页越界、命令与 BUSY 位、F1 的 BUSY 锁定已按 DS5319 第 68–69 页、DS20006111A 第 10 页、Rev K 第 22–23/35 页与 ES096 §2.14.7 核对。TRISE 取整规则见 RM0008/RM0090；11 和 13 是计算值，不是读数。
 10. I2C2 基址是 `0x40005800`，先置 `RCC_APB1ENR.I2C2EN`（bit 22），再按选用的 I2C2 引脚配复用。F407 没有 `FLTR` 寄存器，不能照搬。
-11. SDA 卡低且 SCL 能回高：开漏补最多 9 拍，SDA 释放后发 STOP；九拍后仍低就复位器件或断电重上电。SCL 释放后仍低：先等正常拉伸结束，超时不补脉冲，查接线和供电，再按器件条件复位或断电重上电。F103x8/B 空闲时两线都高、SWRST 后 BUSY 仍置位：核对 ES096 §2.14.7，不走 Bus clear。
+11. SDA 卡低且 SCL 能回高：开漏补最多 9 拍，SDA 释放后发 STOP；九拍后仍低就复位器件或断电重上电。SCL 释放后仍低：先确认不是本机还在等 ADDR/BTF；I2C 模式没有 25 ms 硬件超时（那是 SMBus），按应用 deadline 等拉伸结束。超时不补脉冲，查接线、供电、上拉，再按器件条件复位或断电重上电。F103x8/B 空闲时两线都高、SWRST 后 BUSY 仍置位：核对 ES096 §2.14.7，不走 Bus clear。
 12. MODF 置位，硬件清 `SPE` 和 `MSTR`，器件退回从机。恢复时先让 NSS 回高，再读或写 SR、随后写 CR1 清 MODF；MODF 未清前硬件不允许重新置 `SPE`/`MSTR`，清完再按原配置使能。用 GPIO 片选时配 `SSM=1、SSI=1` 可从源头避开。
 
 13. F0/F3/L4 没有 `SR1/SR2` 与 `CCR/TRISE`：事件位在 `ISR`，清标志写 `ICR`，时序由 `TIMINGR` 的 `PRESC/SCLL/SCLH/SDADEL/SCLDEL` 决定。`NSSP` 在 `SPI_CR2` bit3；RM0091 第 652 页正文一处写成 `SPIx_CR1`，按第 676–677 页寄存器表。F1/F4 没有 `NSSP` 位，不能靠置一位补出逐帧脉冲。
+
+14. 主机等 SCL 实际回高：RM0008 §26.3.3 与 RM0090 Rev 22 §27.3.3 都写明，SCL 仍低时高电平计数器停住，CCR 算出的高电平只是下限。`NOSTRETCH` 只禁用从机在 ADDR/BTF 时的拉伸，主机置它不能阻止别的从机拉伸。24C02 在 tWR 内不回应地址，主机照常发时钟并在第 9 拍收到 NACK，SCL 没有被拉低；ACK polling 靠重复 `START + 0xA0` 等 ACK，不是等 SCL 回高。
 
 </details>
 
