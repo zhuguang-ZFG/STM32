@@ -478,7 +478,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | F407 的 SPI 主机发送收尾 | [RM0090 Rev 5 §28.3.8–28.3.9（第 873–874 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=873)；ST F4 HAL 的[收尾函数](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L3617-L3657)、[发送 DMA 回调](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L2689-L2738)与[收发 DMA 回调](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Src/stm32f4xx_hal_spi.c#L2835-L2907) | 发送 DMA TC 不等于线上传完；主机收尾先等 TXE，再等 BSY；循环 DMA 不走这个收尾 | 手册和静态源码，未上板 |
 | F407 SPI 的 OVR 清除 | [RM0090 Rev 5 §28.3.10（第 876 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=876)；ST F4 HAL 的 [`__HAL_SPI_CLEAR_OVRFLAG`](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/6ef30cf0ef6cc29ad518f37b9e6de89b6b815f90/Inc/stm32f4xx_hal_spi.h#L430-L436) | 先读 DR，再读 SR | 手册和静态源码，未上板 |
 | F1/F4 的硬件 NSS 与 MODF | [RM0008 Rev 15 §25.3.1（第 693–694 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=693)、[§25.3.10（第 712 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=712)、[§25.5.2 SSOE（第 735 页）](https://raw.githubusercontent.com/Edragon/STM32_DOCS/master/datasheet/STM32F103CBT6%20Reference%20manual.pdf#page=735)；[RM0090 Rev 5 §28.3.1（第 855–856 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=855)、[§28.3.10（第 876 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=876)、[§28.5.2 SSOE（第 899 页）](https://www.keil.com/dd/docs/datashts/st/stm32f4xx/dm00031020.pdf#page=899) | `SSM=0、SSOE=1`：NSS 从 `SPE=1` 起保持低到关闭；MODF 清 `SPE`/`MSTR`，恢复要 NSS 回高→读 SR→写 CR1 | 手册规则（已核） |
-| F0/F3/L4 的 I2C 寄存器分水岭 | [RM0091 Rev 10 §26.7（TIMINGR p691、ISR p693、ICR p695）](https://www.st.com/resource/en/reference_manual/dm00031936.pdf)、[RM0316 Rev 10 §28.7（p886/888/890）](https://www.st.com/resource/en/reference_manual/dm00043574.pdf)、[RM0394 Rev 5 §38.9（p1207/1209/1211）](https://www.st.com/resource/en/reference_manual/rm0394.pdf) | 三系列都没有 `SR1/SR2` 与 `CCR/TRISE`；事件/清标志/时序改用 `ISR/ICR/TIMINGR` | 手册规则 / 原始已核 |
+| F0/F3/L4 的 I2C 寄存器分水岭 | [RM0091 Rev 10 §26.7（TIMINGR p691、ISR p693、ICR p695）](https://www.st.com/resource/en/reference_manual/dm00031936.pdf)、[RM0316 Rev 10 §28.9（p886/888/890）](https://www.st.com/resource/en/reference_manual/dm00043574.pdf)、[RM0394 Rev 5 §38.9（p1207/1209/1211）](https://www.st.com/resource/en/reference_manual/rm0394.pdf) | 三系列都没有 `SR1/SR2` 与 `CCR/TRISE`；事件/清标志/时序改用 `ISR/ICR/TIMINGR` | 手册规则 / 原始已核 |
 | F0/F3/L4 的 SPI NSSP | RM0091 Rev 10 §28.9.2 p816–817；RM0316 Rev 10 §30.9.2 p1010–1011；RM0394 Rev 5 §41.6.2 p1354–1355 | `NSSP` 在 `SPI_CR2` bit3；F1/F4 无此位；RM0091 Rev 10 p777 初始化步骤把 `CPHA` 拼成 `CHPA`，按 p790 功能段与 p816 寄存器表配 `CPHA=0` | 手册规则 / 原始已核 |
 | E05 的读数 | E05 | `hardware_status: pending`，记录表为空 | 待做实验 |
 | E07 的板载 I2C 上拉 | 立创实战派 ESP32-S3 V1.0.1 [原理图第 1 页](https://wiki.lckfb.com/storage/images/zh-hans/szpi-esp32s3/open-source-hardware/index/index_20241021_093556.png)的 I2C 区、[工程 BOM](https://oshwhub.com/li-chuang-kai-fa-ban/li-chuang-shi-zhan-pai-esp32-s3-kai-fa-ban#2) | SDA（GPIO1）的 R4、SCL（GPIO2）的 R6 各为 1 kΩ，接 3.3 V | 原理图标称，非上板读数 |
@@ -518,7 +518,7 @@ E07 用立创实战派 ESP32-S3 的板载 QMI8658，走一遍 I2C 传感器的 I
 | SPI 命令后多出 `0x00`，ID 或数据整体错位 | F0/F3/L4 的 SPI 带 FIFO，8 位帧下 16 位写 `DR` 会一次压入两帧，高字节也发出去 | 数 CS 低电平期间的 SCK 拍数；把 `DR` 改回字节访问后是否恢复 | 8 位帧按字节访问；要打包就成对写，并单独处理末尾奇数字节 |
 | 多从机时两个器件同时说话 | 两个 CS 同时为低 | 看两根 CS 的电平 | 一次只拉低一个 CS；MISO 未被选中时应高阻 |
 | 主模式突然不发了，SPE/MSTR 被清 | `SSM=0、SSOE=0` 时 NSS 输入被拉低，或 `SSM=1、SSI=0` 时内部 NSS 为低，触发 MODF | 读 SR 的 MODF 与 CR1 的 SPE/MSTR | 先让 NSS 回高，读 SR 再写 CR1 清 MODF，之后才能重置 SPE/MSTR；单主机用 SSM=1、SSI=1，片选走 GPIO |
-| 换到 F0/F3/L4 后 I2C 事件位对不上，或 SPI 没有逐帧 NSS 脉冲 | 沿用了 F1/F4 的 `SR1/SR2`、`CCR/TRISE`；`NSSP` 在 F1/F4 不存在 | 对照「跨平台边界」的寄存器表与对应 RM（§24.7/§28.7/§38.9） | 按目标系列重写初始化和事件分支，不能只改基址 |
+| 换到 F0/F3/L4 后 I2C 事件位对不上，或 SPI 没有逐帧 NSS 脉冲 | 沿用了 F1/F4 的 `SR1/SR2`、`CCR/TRISE`；`NSSP` 在 F1/F4 不存在 | 对照「跨平台边界」的寄存器表与对应 RM（§26.7/§28.9/§38.9） | 按目标系列重写初始化和事件分支，不能只改基址 |
 | W25Q 写不进去或页首数据被改 | 没发 0x06 写使能，或跨页写触发回绕覆盖（W25Q64JV Rev K） | 读状态寄存器 WEL/BUSY；地址低 8 位加长度是否超过 256；页首字节是否变成后发数据 | 每次编程前发 WREN；按页对齐，单页不超过 256 字节 |
 | QMI8658 的 WHO_AM_I 读到 0xFF/0x00 | ESP32 侧地址、GPIO 或上拉不对 | 核对 0x6A、GPIO1/GPIO2；量总线电平 | 查板卡原理图与 IDF 配置；细节归[第 31 章](../v4-platforms/31-esp32-drivers-audio.md) |
 
@@ -568,7 +568,7 @@ I2C 的寄存器模型在这里分叉，SPI 的 `NSSP` 也在这道分水岭上�
 | F1 | `CR1/CR2/OAR1/OAR2/DR/SR1/SR2/CCR/TRISE` | RM0008 §26.6 | 无 | 无 FIFO；8 位帧只用 `DR[7:0]` |
 | F4 | 同 F1；`FLTR` 仅 F42x/F43x | RM0090 §27.6 | 无 | 同 F1 |
 | F0 | `CR1/CR2/OAR1/OAR2/TIMINGR/TIMEOUTR/ISR/ICR/PECR/RXDR/TXDR` | RM0091 Rev 10 §26.7（TIMINGR p691、ISR p693、ICR p695） | 有，`SPI_CR2` bit3（p816–817） | 有 FIFO；8 位帧的 16 位访问打包两帧 |
-| F3 | 同 F0 | RM0316 Rev 10 §28.7（p886/888/890） | 有，`SPI_CR2` bit3（p1010–1011） | 同 F0 |
+| F3 | 同 F0 | RM0316 Rev 10 §28.9（p886/888/890） | 有，`SPI_CR2` bit3（p1010–1011） | 同 F0 |
 | L4 | 同 F0 | RM0394 Rev 5 §38.9（p1207/1209/1211） | 有，`SPI_CR2` bit3（p1354–1355） | 同 F0 |
 
 表按 RM0091 Rev 10（F05xxx）、RM0316 Rev 10（F3）、RM0394 Rev 5（L4）的寄存器表整理；具体子型号的寄存器有无以该型号对应 RM 为准。
